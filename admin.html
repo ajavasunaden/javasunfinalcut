@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<meta name="robots" content="noindex">
+<title>Admin | Javasun Final Cut</title>
+</head>
+<body>
+<nav class="wrap"><a class="brand" href="index.html">Javasun Final Cut</a><button id="out" class="ghost" hidden>Sign out</button></nav>
+<main class="wrap article">
+  <form id="loginForm" class="stack">
+    <h2>Admin sign in</h2>
+    <input id="email" type="email" placeholder="Email" aria-label="Email" required>
+    <input id="pass" type="password" placeholder="Password" aria-label="Password" required>
+    <button>Sign in</button>
+  </form>
+  <p id="msg" class="score" role="status"></p>
+  <section id="panel" hidden>
+    <form id="reviewForm" class="stack">
+      <h2 id="formTitle">New review</h2>
+      <input name="title" placeholder="Film title" required>
+      <input name="director" placeholder="Director" required>
+      <div class="row" style="flex-wrap:nowrap">
+        <input name="year" type="number" min="1888" max="2100" placeholder="Year" required>
+        <input name="score" type="number" min="0" max="10" step="0.1" placeholder="Score 0–10" required>
+      </div>
+      <input name="poster" type="url" placeholder="Poster image URL (optional)">
+      <textarea name="body" rows="12" placeholder="Your review" required></textarea>
+      <div class="row"><button>Publish review</button><button type="reset" class="ghost">Clear</button></div>
+    </form>
+    <h2 style="margin-top:44px">Published</h2>
+    <div id="items"></div>
+    <h2 style="margin-top:44px">Subscribers</h2>
+    <textarea id="subs" rows="6" readonly aria-label="Subscriber emails"></textarea>
+  </section>
+</main>
+<script type="module">
+import { A, F, auth, db, ready, ADMIN_UID, $, esc } from "./firebase.js";
+const form = $("#reviewForm");
+let reviews = [], editing = null, started = false;
+const say = t => $("#msg").textContent = t;
+if (!ready) say("Fill in your Firebase config in firebase.js first.");
+
+$("#loginForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!ready) return;
+  try { await A.signInWithEmailAndPassword(auth, $("#email").value, $("#pass").value); }
+  catch (err) { say("Sign-in failed: " + err.code); }
+};
+$("#out").onclick = () => A.signOut(auth).then(() => location.reload());
+
+if (ready) A.onAuthStateChanged(auth, u => {
+  const ok = u?.uid === ADMIN_UID;
+  $("#panel").hidden = !ok; $("#loginForm").hidden = !!u; $("#out").hidden = !u;
+  say(u && !ok ? "This account is not an admin." : "");
+  if (!ok || started) return;
+  started = true;
+  F.onSnapshot(F.query(F.collection(db, "reviews"), F.orderBy("at", "desc")), s => {
+    reviews = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    $("#items").innerHTML = reviews.map(r => `<div class="comment row"><strong>${esc(r.title)}</strong><button class="link" data-edit="${r.id}">Edit</button><button class="link" data-del="${r.id}">Delete</button></div>`).join("");
+  });
+  F.onSnapshot(F.collection(db, "subscribers"), s => $("#subs").value = s.docs.map(d => d.id).join("\n"));
+});
+
+form.onsubmit = async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  data.year = +data.year; data.score = +data.score;
+  try {
+    if (editing) await F.updateDoc(F.doc(db, "reviews", editing), data);
+    else await F.addDoc(F.collection(db, "reviews"), { ...data, at: F.serverTimestamp() });
+    form.reset(); say("Published.");
+  } catch (err) { say("Could not publish: " + err.code); }
+};
+form.onreset = () => { editing = null; $("#formTitle").textContent = "New review"; };
+
+$("#items").onclick = e => {
+  const { edit, del } = e.target.dataset;
+  if (edit) {
+    form.reset(); editing = edit;
+    const r = reviews.find(x => x.id === edit);
+    for (const k of ["title", "director", "year", "score", "poster", "body"]) form.elements[k].value = r[k] ?? "";
+    $("#formTitle").textContent = "Edit review"; form.scrollIntoView();
+  }
+  if (del) {
+    // two clicks to confirm
+    if (e.target.textContent === "Delete") e.target.textContent = "Click again to delete";
+    else F.deleteDoc(F.doc(db, "reviews", del));
+  }
+};
+</script>
+</body>
+</html>

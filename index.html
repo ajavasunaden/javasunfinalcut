@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<title>Javasun Final Cut</title>
+</head>
+<body>
+<nav class="wrap">
+  <a class="brand" href="#">Javasun Final Cut</a>
+  <div class="row">
+    <a href="#subscribe">Subscribe</a>
+    <span id="who" class="muted"></span>
+    <a id="adminLink" href="admin.html" hidden>Admin</a>
+    <button id="authBtn" class="dark">Sign in</button>
+  </div>
+</nav>
+
+<main>
+  <section id="home">
+    <header class="hero">
+      <h1>Every film gets a final cut.</h1>
+      <p>Every story leaves an impression. Here’s mine.</p>
+      <a class="btn" href="#reviews">Read the reviews</a>
+    </header>
+    <div class="wrap">
+      <input id="search" placeholder="Search by film title" aria-label="Search by film title" style="margin-bottom:28px">
+      <div id="reviews" class="grid"></div>
+    </div>
+  </section>
+
+  <article id="detail" class="wrap article" hidden>
+    <div id="content"></div>
+    <h2>Comments</h2>
+    <form id="commentForm" class="stack" style="margin:16px 0">
+      <textarea id="commentText" rows="3" maxlength="1000" placeholder="What did you think?" aria-label="Your comment" required></textarea>
+      <div><button>Post comment</button></div>
+    </form>
+    <div id="comments"></div>
+  </article>
+</main>
+
+<div class="wrap">
+  <section id="subscribe" class="band">
+    <h2>Get new reviews first</h2>
+    <form id="subForm">
+      <input id="subEmail" type="email" placeholder="you@email.com" aria-label="Email" required>
+      <button>Subscribe</button>
+    </form>
+    <p id="subMsg" role="status"></p>
+  </section>
+  <footer class="muted">© 2026 Javasun Final Cut</footer>
+</div>
+
+<dialog id="login">
+  <form id="loginForm" class="stack">
+    <h2>Sign in</h2>
+    <input id="name" placeholder="Name (for new accounts)" aria-label="Name" maxlength="40">
+    <input id="email" type="email" placeholder="Email" aria-label="Email" required>
+    <input id="pass" type="password" placeholder="Password (min. 6)" aria-label="Password" minlength="6" required>
+    <button value="in">Sign in</button>
+    <button value="up" class="dark">Create account</button>
+    <button type="button" id="google" class="ghost">Continue with Google</button>
+    <button type="button" class="link" onclick="login.close()">Close</button>
+    <p id="loginMsg" class="score" role="alert"></p>
+  </form>
+</dialog>
+
+<script type="module">
+import { A, F, auth, db, ready, ADMIN_UID, $, esc } from "./firebase.js";
+let reviews = [], user = null, stop = null;
+
+const poster = r => r.poster ? `<img class="poster" src="${esc(r.poster)}" alt="${esc(r.title)} poster">` : `<div class="poster"></div>`;
+const meta = r => `<span class="score">${esc(r.score)}/10</span> <span class="muted">${esc(r.director)} (${esc(r.year)})</span>`;
+
+function list() {
+  const q = $("#search").value.toLowerCase();
+  const found = reviews.filter(r => r.title.toLowerCase().includes(q));
+  $("#reviews").innerHTML = found.map(r => `<a class="card" href="#review/${r.id}">${poster(r)}<h3>${esc(r.title)}</h3>${meta(r)}</a>`).join("")
+    || `<p class="muted">No reviews found.</p>`;
+}
+
+function route() {
+  stop?.(); stop = null;
+  const id = location.hash.startsWith("#review/") ? location.hash.slice(8) : null;
+  const r = reviews.find(x => x.id === id);
+  $("#home").hidden = !!r; $("#detail").hidden = !r;
+  if (!r) return;
+  $("#content").innerHTML = `${poster(r)}<h1>${esc(r.title)}</h1>${meta(r)}<div class="body">${esc(r.body)}</div>`;
+  scrollTo(0, 0);
+  if (!ready) return;
+  const q = F.query(F.collection(db, "reviews", id, "comments"), F.orderBy("at", "desc"));
+  stop = F.onSnapshot(q, snap => {
+    $("#comments").innerHTML = snap.docs.map(d => {
+      const c = d.data();
+      const del = user && (user.uid === c.uid || user.uid === ADMIN_UID) ? `<button class="link" data-del="${d.id}">Delete</button>` : "";
+      return `<div class="comment"><strong>${esc(c.name)}</strong><p>${esc(c.text)}</p>${del}</div>`;
+    }).join("") || `<p class="muted">No comments yet. Be the first.</p>`;
+  });
+}
+
+const current = () => location.hash.slice(8);
+$("#search").oninput = list;
+onhashchange = route;
+
+$("#authBtn").onclick = () => user ? A.signOut(auth) : $("#login").showModal();
+const attempt = async fn => {
+  if (!ready) return $("#loginMsg").textContent = "Firebase is not configured yet.";
+  try { await fn(); $("#login").close(); }
+  catch (e) { $("#loginMsg").textContent = "Sign-in failed: " + e.code; }
+};
+$("#loginForm").onsubmit = e => {
+  e.preventDefault();
+  const email = $("#email").value, pass = $("#pass").value;
+  attempt(async () => {
+    if (e.submitter.value !== "up") return A.signInWithEmailAndPassword(auth, email, pass);
+    const { user: u } = await A.createUserWithEmailAndPassword(auth, email, pass);
+    await A.updateProfile(u, { displayName: $("#name").value.trim() || "Film fan" });
+    $("#who").textContent = u.displayName;
+  });
+};
+$("#google").onclick = () => attempt(() => A.signInWithPopup(auth, new A.GoogleAuthProvider()));
+
+$("#commentForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!user) return $("#login").showModal();
+  const text = $("#commentText").value.trim();
+  if (!text) return;
+  await F.addDoc(F.collection(db, "reviews", current(), "comments"),
+    { uid: user.uid, name: (user.displayName || "Film fan").slice(0, 40), text, at: F.serverTimestamp() });
+  e.target.reset();
+};
+$("#comments").onclick = e => {
+  const id = e.target.dataset.del;
+  if (id) F.deleteDoc(F.doc(db, "reviews", current(), "comments", id));
+};
+
+$("#subForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!ready) return $("#subMsg").textContent = "Firebase is not configured yet.";
+  const email = $("#subEmail").value.trim().toLowerCase();
+  try {
+    await F.setDoc(F.doc(db, "subscribers", email), { email, at: F.serverTimestamp() });
+    $("#subMsg").textContent = "Subscribed. Thank you!";
+    e.target.reset();
+  } catch { $("#subMsg").textContent = "Could not subscribe. This email may already be on the list."; }
+};
+
+if (ready) {
+  A.onAuthStateChanged(auth, u => {
+    user = u;
+    $("#who").textContent = u?.displayName || "";
+    $("#authBtn").textContent = u ? "Sign out" : "Sign in";
+    $("#adminLink").hidden = u?.uid !== ADMIN_UID;
+    route();
+  });
+  F.onSnapshot(F.query(F.collection(db, "reviews"), F.orderBy("at", "desc")), s => {
+    reviews = s.docs.map(d => ({ id: d.id, ...d.data() })); list(); route();
+  });
+} else {
+  reviews = [{ id: "sample", title: "Sample Film", director: "Director Name", year: 2026, score: 8, body: "This is a sample review. Connect Firebase to show your own." }];
+  list(); route();
+}
+</script>
+</body>
+</html>
