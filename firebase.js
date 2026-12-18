@@ -1,12 +1,12 @@
 // 1) Paste your config from Firebase Console > Project settings > Your apps (Web)
 const firebaseConfig = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyCOZ7CPj2h9efpt1yqRtVtPEs9QM87H1vk",
+  authDomain: "javasun-final-cut.firebaseapp.com",
+  projectId: "javasun-final-cut",
+  appId: "1:55870902153:web:8960036e7ece1aa8381b58"
 };
 // 2) Your UID (Authentication > Users). Must match firestore.rules
-export const ADMIN_UID = "PASTE_ADMIN_UID";
+export const ADMIN_UID = "Vh52aXf8YNdiixXBYUmGEAPOC3x2";
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import * as A from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
