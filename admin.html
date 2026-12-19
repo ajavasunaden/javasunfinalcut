@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<meta name="robots" content="noindex">
+<title>Admin | Javasun Final Cut</title>
+</head>
+<body>
+<div id="gate" class="wrap" style="padding-top:40px"></div>
+<div id="app" class="adm" hidden>
+  <aside class="side">
+    <div class="brand">Javasun Final Cut</div>
+    <button data-v="dash">Dashboard</button>
+    <button data-v="review">Film review</button>
+    <button data-v="article">Article</button>
+    <button data-v="news">News</button>
+    <button data-v="profile">Profile</button>
+    <button data-v="subs">Subscribers</button>
+    <hr><a href="index.html">← View website</a><button id="out">Sign out</button>
+  </aside>
+  <main class="panel">
+    <p id="note" class="score" role="status"></p>
+    <section id="dash"></section>
+    <section id="post" hidden>
+      <form id="pf" class="stack">
+        <h2 id="pt"></h2>
+        <input name="title" placeholder="Title" required>
+        <input name="poster" type="url" placeholder="Image URL (poster or cover)">
+        <div class="rv stack">
+          <div class="two"><input name="director" placeholder="Director"><input name="studio" placeholder="Production studio"></div>
+          <div class="two"><label>Release month<input name="release" type="month"></label><label>Reviewed on<input name="reviewed" type="date"></label></div>
+          <input name="score" type="number" min="0" max="10" step="0.1" placeholder="Score (0–10)">
+        </div>
+        <div class="tb"></div>
+        <div class="ed" id="body" contenteditable data-ph="Write here..."></div>
+        <div class="row"><button>Publish</button><button type="reset" class="ghost">Clear</button></div>
+      </form>
+      <h2 style="margin-top:44px">Published</h2><div id="items"></div>
+    </section>
+    <section id="prof" hidden>
+      <form id="prf" class="stack">
+        <h2>Reviewer profile</h2>
+        <input name="name" placeholder="Name" required>
+        <input name="tagline" placeholder="Short tagline">
+        <input name="photo" type="url" placeholder="Photo URL">
+        <div class="tb"></div>
+        <div class="ed" id="bio" contenteditable data-ph="About you..."></div>
+        <div><button>Save profile</button></div>
+      </form>
+    </section>
+    <section id="subs" hidden>
+      <h2>Subscribers (<span id="cnt">0</span>)</h2>
+      <textarea id="subList" rows="10" readonly aria-label="Subscriber emails" style="margin:14px 0"></textarea>
+      <button id="copy" class="dark">Copy all emails</button>
+    </section>
+  </main>
+</div>
+<script type="module">
+import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, msg } from "./firebase.js";
+const T = { review: "Film review", article: "Article", news: "News" };
+const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["clear", "Clear", "Remove formatting"]];
+document.querySelectorAll(".tb").forEach(t => t.innerHTML = BTN.map(b => `<button type="button" data-c="${b[0]}" title="${b[2]}" aria-label="${b[2]}">${b[1]}</button>`).join(""));
+document.addEventListener("mousedown", e => { if (e.target.closest(".tb")) e.preventDefault(); });
+document.addEventListener("click", e => {
+  const c = e.target.closest(".tb button")?.dataset.c; if (!c) return;
+  const x = (a, b) => document.execCommand(a, false, b);
+  ({ bold: () => x("bold"), italic: () => x("italic"), underline: () => x("underline"), strike: () => x("strikeThrough"), h2: () => x("formatBlock", "H2"), p: () => x("formatBlock", "P"), quote: () => x("formatBlock", "BLOCKQUOTE"), ul: () => x("insertUnorderedList"), ol: () => x("insertOrderedList"), link: () => { const u = prompt("Paste the link (https://...)"); if (u) x("createLink", u); }, clear: () => x("removeFormat") })[c]();
+});
+const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
+let posts = [], view = "dash", editing = null, started = false;
+
+function show(v) {
+  view = v; say("");
+  document.querySelectorAll(".side button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  const isPost = T[v] !== undefined;
+  $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs";
+  if (isPost) {
+    pf.reset();
+    pf.querySelector(".rv").hidden = v !== "review";
+    ["director", "release", "score", "reviewed"].forEach(n => pf.elements[n].required = v === "review");
+  }
+  render();
+}
+function render() {
+  if (view === "dash") {
+    const n = t => posts.filter(p => p.type === t).length;
+    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${T[t]}s</div>`).join("")}<div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${T[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
+  }
+  if (T[view]) {
+    $("#pt").textContent = (editing ? "Edit " : "New ") + T[view].toLowerCase();
+    $("#items").innerHTML = posts.filter(p => p.type === view).map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing here yet.</p>`;
+  }
+}
+pf.onreset = () => { editing = null; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); render(); }); };
+pf.onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(pf)), body = clean($("#body").innerHTML);
+  if (!$("#body").textContent.trim()) return say("Please write something first.");
+  const d = { type: view, title: f.title.trim(), poster: f.poster.trim(), body };
+  if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), release: f.release, reviewed: f.reviewed, score: +f.score });
+  try {
+    if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
+    else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
+    pf.reset(); say("Published!");
+  } catch (x) { say(msg(x.code)); }
+};
+$("#items").onclick = e => {
+  const { edit, del } = e.target.dataset;
+  if (edit) {
+    const p = posts.find(x => x.id === edit); pf.reset(); editing = edit;
+    for (const k of ["title", "poster", "director", "studio", "release", "reviewed", "score"]) pf.elements[k].value = p[k] ?? "";
+    $("#body").innerHTML = clean(p.body); render(); pf.scrollIntoView();
+  }
+  if (del) {
+    if (e.target.textContent === "Delete") e.target.textContent = "Click again to delete";
+    else F.deleteDoc(F.doc(db, "posts", del));
+  }
+};
+$("#prf").onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  try { await F.setDoc(F.doc(db, "profile", "main"), { name: f.name.trim(), tagline: f.tagline.trim(), photo: f.photo.trim(), bio: clean($("#bio").innerHTML) }); say("Profile saved."); }
+  catch (x) { say(msg(x.code)); }
+};
+$("#copy").onclick = () => navigator.clipboard.writeText($("#subList").value).then(() => say("Emails copied."));
+document.querySelector(".side").onclick = e => { if (e.target.dataset.v) show(e.target.dataset.v); };
+$("#out").onclick = () => A.signOut(auth);
+
+function start() {
+  F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => { posts = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
+  F.onSnapshot(F.collection(db, "subscribers"), s => { $("#cnt").textContent = s.size; $("#subList").value = s.docs.map(d => d.id).join("\n"); render(); });
+  F.getDoc(F.doc(db, "profile", "main")).then(s => {
+    const p = s.data() || {}; const f = $("#prf").elements;
+    f.name.value = p.name || ""; f.tagline.value = p.tagline || ""; f.photo.value = p.photo || ""; $("#bio").innerHTML = clean(p.bio);
+  });
+  show("dash");
+}
+if (!ready) $("#gate").innerHTML = "<h2>Not connected</h2><p>Fill in your Firebase settings in firebase.js first.</p>";
+else A.onAuthStateChanged(auth, u => {
+  const ok = u?.uid === ADMIN_UID;
+  $("#app").hidden = !ok; $("#gate").hidden = ok;
+  $("#gate").innerHTML = u ? `<h2>No access</h2><p>This account is not the admin. <a class="score" href="index.html">Back to the website</a></p>` : `<h2>Admin area</h2><p>Please <a class="score" href="login.html?next=admin.html">sign in</a> first.</p>`;
+  if (ok && !started) { started = true; start(); }
+});
+</script>
+</body>
+</html>

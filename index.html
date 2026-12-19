@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<title>Javasun Final Cut</title>
+</head>
+<body>
+<nav class="wrap">
+  <a class="brand" href="#">Javasun Final Cut</a>
+  <div class="row">
+    <a href="#reviews">Reviews</a><a href="#news">News</a><a href="#profile">About</a><a href="#subscribe">Subscribe</a>
+    <span id="who" class="muted"></span>
+    <a id="adminLink" href="admin.html" hidden>Admin</a>
+    <a id="inLink" class="btn dark" href="login.html">Sign in</a>
+    <button id="outBtn" class="ghost" hidden>Sign out</button>
+  </div>
+</nav>
+<main>
+  <div id="home">
+    <header class="hero">
+      <h1>Every film gets a final cut.</h1>
+      <p>Every story leaves an impression. Here’s mine.</p>
+      <a class="btn" href="#reviews">Read the reviews</a>
+    </header>
+    <div class="wrap">
+      <h2 class="sec" id="reviews">Latest reviews</h2>
+      <input id="search" placeholder="Search by film title" aria-label="Search by film title" style="margin-bottom:28px">
+      <div id="rv" class="grid films"></div>
+      <h2 class="sec" id="news">News &amp; articles</h2>
+      <div id="nw" class="grid"></div>
+    </div>
+  </div>
+  <article id="detail" class="wrap article" hidden>
+    <div id="content"></div>
+    <h2>Comments</h2>
+    <form id="commentForm" class="stack" style="margin:16px 0" hidden>
+      <textarea id="commentText" rows="3" maxlength="1000" placeholder="What did you think?" aria-label="Your comment" required></textarea>
+      <div><button>Post comment</button></div>
+    </form>
+    <p id="signNote" class="muted"><a class="score" href="login.html">Sign in</a> to join the discussion.</p>
+    <div id="comments"></div>
+  </article>
+  <section id="about" class="wrap article" hidden><div id="aboutBox"></div></section>
+</main>
+<div class="wrap">
+  <section id="subscribe" class="band">
+    <h2>Get new reviews first</h2>
+    <form id="subForm">
+      <input id="subEmail" type="email" placeholder="you@email.com" aria-label="Email" required>
+      <button>Subscribe</button>
+    </form>
+    <p id="subMsg" role="status"></p>
+  </section>
+  <footer class="muted">© 2026 Javasun Final Cut</footer>
+</div>
+<script type="module">
+import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg } from "./firebase.js";
+let posts = [], user = null, stop = null, profile = {}, last = null;
+const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
+const img = (p, c) => p ? `<img class="${c}" src="${esc(p)}" alt="" loading="lazy">` : `<div class="${c}"></div>`;
+const when = p => p.at?.toDate().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) || "";
+const kind = p => p.type === "news" ? "News" : "Article";
+const hashId = () => location.hash.startsWith("#post/") ? location.hash.slice(6) : "";
+
+function list() {
+  const q = $("#search").value.toLowerCase();
+  const rv = posts.filter(p => p.type === "review" && p.title.toLowerCase().includes(q))
+    .sort((a, b) => (b.release || "").localeCompare(a.release || ""));
+  $("#rv").innerHTML = rv.map(p => `<a class="card" href="#post/${p.id}">${img(p.poster, "poster")}<h3>${esc(p.title)}</h3><span class="score">${esc(p.score)}/10</span> <span class="muted">${mon(p.release)}</span></a>`).join("") || `<p class="muted">No reviews found.</p>`;
+  const nw = posts.filter(p => p.type !== "review");
+  $("#nw").innerHTML = nw.map(p => `<a class="card" href="#post/${p.id}">${img(p.poster, "poster wide")}<span class="tag">${kind(p)}</span><h3>${esc(p.title)}</h3><span class="muted">${esc(txt(p.body).slice(0, 110))}…</span></a>`).join("") || `<p class="muted">Nothing here yet.</p>`;
+}
+function showProfile() {
+  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p><div class="body">${clean(profile.bio || "")}</div>`;
+}
+function route() {
+  stop?.(); stop = null;
+  const h = location.hash, id = hashId(), p = posts.find(x => x.id === id);
+  $("#home").hidden = !!p || h === "#profile"; $("#detail").hidden = !p; $("#about").hidden = h !== "#profile";
+  if (h === "#profile") { showProfile(); return; }
+  if (!p) return;
+  const rv = p.type === "review";
+  const info = [["Director", p.director], ["Studio", p.studio], ["Released", mon(p.release)], ["Reviewed on", day(p.reviewed)]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join("");
+  $("#content").innerHTML = (rv ? img(p.poster, "poster") : p.poster ? img(p.poster, "cover") : "") + `<h1>${esc(p.title)}</h1>` +
+    (rv ? `<p><span class="score">${esc(p.score)}/10</span></p><dl class="info">${info}</dl>` : `<p class="muted">${kind(p)} · ${when(p)}</p>`) +
+    `<div class="body">${clean(p.body)}</div>`;
+  if (last !== id) { scrollTo(0, 0); last = id; }
+  if (!ready) return;
+  stop = F.onSnapshot(F.query(F.collection(db, "posts", id, "comments"), F.orderBy("at", "desc")), snap => {
+    $("#comments").innerHTML = snap.docs.map(d => {
+      const c = d.data();
+      const del = user && (user.uid === c.uid || user.uid === ADMIN_UID) ? `<button class="link" data-del="${d.id}">Delete</button>` : "";
+      return `<div class="comment"><strong>${esc(c.name)}</strong><p>${esc(c.text)}</p>${del}</div>`;
+    }).join("") || `<p class="muted">No comments yet. Be the first.</p>`;
+  });
+}
+$("#search").oninput = list;
+onhashchange = route;
+$("#outBtn").onclick = () => A.signOut(auth);
+$("#commentForm").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("#commentText").value.trim();
+  if (!text) return;
+  try {
+    await F.addDoc(F.collection(db, "posts", hashId(), "comments"), { uid: user.uid, name: (user.displayName || "Film fan").slice(0, 40), text, at: F.serverTimestamp() });
+    e.target.reset();
+  } catch (x) { alert(msg(x.code)); }
+};
+$("#comments").onclick = e => { const id = e.target.dataset.del; if (id) F.deleteDoc(F.doc(db, "posts", hashId(), "comments", id)); };
+$("#subForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!ready) return $("#subMsg").textContent = "The website is not connected yet.";
+  const email = $("#subEmail").value.trim().toLowerCase();
+  try {
+    await F.setDoc(F.doc(db, "subscribers", email), { email, at: F.serverTimestamp() });
+    $("#subMsg").textContent = "You're subscribed. Thank you!"; e.target.reset();
+  } catch { $("#subMsg").textContent = "This email is already subscribed, or something went wrong."; }
+};
+list();
+if (ready) {
+  A.onAuthStateChanged(auth, u => {
+    user = u;
+    $("#who").textContent = u?.displayName || "";
+    $("#inLink").hidden = !!u; $("#outBtn").hidden = !u;
+    $("#adminLink").hidden = u?.uid !== ADMIN_UID;
+    $("#commentForm").hidden = !u; $("#signNote").hidden = !!u;
+    route();
+  });
+  F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => { posts = s.docs.map(d => ({ id: d.id, ...d.data() })); list(); route(); });
+  F.onSnapshot(F.doc(db, "profile", "main"), s => { profile = s.data() || {}; if (location.hash === "#profile") showProfile(); });
+}
+</script>
+</body>
+</html>

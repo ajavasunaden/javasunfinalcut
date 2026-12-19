@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<title>Create account | Javasun Final Cut</title>
+</head>
+<body data-mode="up">
+<nav class="wrap"><a class="brand" href="index.html">Javasun Final Cut</a></nav>
+<main class="authbox">
+  <h1>Create account</h1>
+  <form id="form" class="stack">
+    <input id="name" placeholder="Your name" aria-label="Your name" maxlength="40" required>
+    <input id="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email" required>
+    <input id="pass" type="password" placeholder="Password" aria-label="Password" autocomplete="new-password" required>
+    <button>Create account</button>
+    <button type="button" id="google" class="ghost">Continue with Google</button>
+    <p class="muted">Already have an account? <a id="other" class="score" href="login.html">Sign in</a></p>
+    <p id="msg" class="score" role="alert"></p>
+  </form>
+</main>
+<script type="module" src="auth.js"></script>
+</body>
+</html>
