@@ -35,7 +35,7 @@ export const msg = c => ({
 }[c] || "Something went wrong. Please try again.");
 export const mon = s => { if (!s) return ""; const [y, m] = s.split("-"); return new Date(y, m - 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }); };
 export const day = s => s ? new Date(s + "T00:00").toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) : "";
-const OK = new Set("B STRONG I EM U S H2 H3 BLOCKQUOTE UL OL LI P BR A DIV".split(" "));
+const OK = new Set("B STRONG I EM U S IMG H2 H3 BLOCKQUOTE UL OL LI P BR A DIV".split(" "));
 export function clean(html) {
   const d = new DOMParser().parseFromString(html || "", "text/html").body;
   (function walk(n) {
@@ -44,6 +44,12 @@ export function clean(html) {
       if (c.nodeType !== 1) return c.remove();
       walk(c);
       if (!OK.has(c.tagName)) return c.replaceWith(...c.childNodes);
+      if (c.tagName === "IMG") {
+        const i = c.getAttribute("data-i") || "", a = c.getAttribute("alt") || "";
+        [...c.attributes].forEach(x => c.removeAttribute(x.name));
+        if (/^\w{10,40}$/.test(i)) { c.setAttribute("data-i", i); c.setAttribute("alt", a); } else c.remove();
+        return;
+      }
       const href = c.tagName === "A" && /^https?:\/\//i.test(c.getAttribute("href") || "") ? c.getAttribute("href") : null;
       [...c.attributes].forEach(a => c.removeAttribute(a.name));
       if (c.tagName === "A") href ? Object.assign(c, { href, target: "_blank", rel: "noopener noreferrer" }) : c.replaceWith(...c.childNodes);
@@ -51,3 +57,6 @@ export function clean(html) {
   })(d);
   return d.innerHTML;
 }
+export const hydrate = root => root.querySelectorAll("img[data-i]").forEach(async im => {
+  try { im.src = (await F.getDoc(F.doc(db, "images", im.dataset.i))).data().data; } catch {}
+});
