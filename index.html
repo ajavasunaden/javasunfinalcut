@@ -28,7 +28,6 @@
       <input id="search" class="hsearch" type="search" placeholder="Search reviews, news and articles" aria-label="Search">
     </header>
     <div class="wrap">
-      <div id="results" hidden><h2 class="sec" id="rt"></h2><div id="rs" class="grid"></div></div>
       <div id="browse">
       <h2 class="sec" id="reviews">Latest reviews</h2>
             <div id="rv" class="grid films"></div>
@@ -81,16 +80,12 @@ const tier = (p, w) => lc(p.title).includes(w) ? 0 : lc(p.keywords).includes(w) 
 
 function list() {
   const raw = $("#search").value.trim(), words = lc(raw).split(/\s+/).filter(Boolean);
-  $("#browse").hidden = !!raw; $("#results").hidden = !raw;
-  if (raw) {
-    const r = posts.map(p => ({ p, t: Math.max(...words.map(w => tier(p, w))) })).filter(x => x.t < 9).sort((a, b) => a.t - b.t);
-    $("#rt").textContent = `Results for “${raw}” (${r.length})`;
-    $("#rs").innerHTML = r.map(x => card(x.p)).join("") || `<p class="muted">Nothing found. Try another keyword.</p>`;
-    return;
-  }
-  const rv = posts.filter(p => p.type === "review").sort((a, b) => (b.release || "").localeCompare(a.release || ""));
-  $("#rv").innerHTML = rv.map(card).join("") || `<p class="muted">No reviews yet.</p>`;
-  $("#nw").innerHTML = posts.filter(p => p.type !== "review").map(card).join("") || `<p class="muted">Nothing here yet.</p>`;
+  const rank = ps => ps.map(p => ({ p, t: Math.max(...words.map(w => tier(p, w))) })).filter(x => x.t < 9).sort((a, b) => a.t - b.t).map(x => x.p);
+  let rv = posts.filter(p => p.type === "review").sort((a, b) => (b.release || "").localeCompare(a.release || ""));
+  let nw = posts.filter(p => p.type !== "review");
+  if (raw) { rv = rank(rv); nw = rank(nw); }
+  $("#rv").innerHTML = rv.map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
+  $("#nw").innerHTML = nw.map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
 }
 function showProfile() {
   const t = profile.threads || "", th = t ? (isUrl(t) ? t : "https://www.threads.com/@" + t.replace(/^@/, "")) : "";
