@@ -16,6 +16,10 @@ service cloud.firestore {
         allow delete: if admin() || (request.auth != null && resource.data.uid == request.auth.uid);
       }
     }
+    match /images/{id} {
+      allow read: if true;
+      allow write: if admin();
+    }
     match /profile/{doc} {
       allow read: if true;
       allow write: if admin();
