@@ -77,3 +77,7 @@ img:not([src]){visibility:hidden}
 .hsearch{max-width:520px;margin:26px auto 0;display:block;border-radius:99px;padding:14px 22px}
 .body img,.ed img{max-width:100%;height:auto;border-radius:14px;margin:12px 0;display:block}
 .skiptranslate iframe,.goog-te-banner-frame,#goog-gt-tt{display:none!important}body{top:0!important}
+.btn{display:inline-block;text-align:center}
+#aboutBox .avatar{display:block}
+#aboutBox h1{margin-bottom:6px}
+#aboutBox p{margin:0 0 18px}
