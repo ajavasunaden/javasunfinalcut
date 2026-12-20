@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="Favicon.webp" type="image/webp">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="style.css" rel="stylesheet">
 <meta name="robots" content="noindex">
@@ -12,23 +13,28 @@
 <div id="gate" class="wrap" style="padding-top:40px"></div>
 <div id="app" class="adm" hidden>
   <aside class="side">
-    <div class="brand">Javasun Final Cut</div>
+    <div class="brand"><img src="Favicon.webp" alt="" class="logo" onerror="this.remove()"> Javasun Final Cut</div>
     <button data-v="dash">Dashboard</button>
     <button data-v="review">Film review</button>
-    <button data-v="article">Article</button>
-    <button data-v="news">News</button>
+    <button data-v="story">Articles &amp; news</button>
     <button data-v="profile">Profile</button>
     <button data-v="subs">Subscribers</button>
     <hr><a href="index.html">← View website</a><button id="out">Sign out</button>
   </aside>
   <main class="panel">
     <p id="note" class="score" role="status"></p>
+    <input type="file" id="inl" accept="image/*" hidden>
     <section id="dash"></section>
     <section id="post" hidden>
       <form id="pf" class="stack">
         <h2 id="pt"></h2>
+        <label id="typeRow">Category<select name="type"><option value="article">Article</option><option value="news">News</option></select></label>
         <input name="title" placeholder="Title" required>
-        <input name="poster" type="url" placeholder="Image URL (poster or cover)">
+        <label>Poster / cover image<input id="pfile" type="file" accept="image/*"></label>
+        <input name="posterUrl" type="url" placeholder="…or paste an image link (https://...)">
+        <img id="pv" class="poster" style="max-width:120px" alt="" hidden>
+        <input name="alt" placeholder="Image description (alt text), e.g. Poster of Spider-Man: Brand New Day">
+        <input name="keywords" placeholder="Keywords for search, separated by commas">
         <div class="rv stack">
           <div class="two"><input name="director" placeholder="Director"><input name="studio" placeholder="Production studio"></div>
           <div class="two"><label>Release month<input name="release" type="month"></label><label>Reviewed on<input name="reviewed" type="date"></label></div>
@@ -46,6 +52,7 @@
         <input name="name" placeholder="Name" required>
         <input name="tagline" placeholder="Short tagline">
         <input name="photo" type="url" placeholder="Photo URL">
+        <input name="threads" placeholder="Threads username or link, e.g. @javasun">
         <div class="tb"></div>
         <div class="ed" id="bio" contenteditable data-ph="About you..."></div>
         <div><button>Save profile</button></div>
@@ -59,49 +66,91 @@
   </main>
 </div>
 <script type="module">
-import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, msg } from "./firebase.js";
-const T = { review: "Film review", article: "Article", news: "News" };
-const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["clear", "Clear", "Remove formatting"]];
+import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate } from "./firebase.js";
+const KIND = { review: "Film review", article: "Article", news: "News" };
+const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["img", "Image", "Insert image"], ["clear", "Clear", "Remove formatting"]];
 document.querySelectorAll(".tb").forEach(t => t.innerHTML = BTN.map(b => `<button type="button" data-c="${b[0]}" title="${b[2]}" aria-label="${b[2]}">${b[1]}</button>`).join(""));
+const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
+let posts = [], view = "dash", editing = null, started = false, img = { poster: "", thumb: "" }, rng = null, edEl = null;
+
+const shrink = (file, max, q) => new Promise((ok, no) => {
+  const i = new Image();
+  i.onload = () => {
+    const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement("canvas");
+    c.width = Math.round(i.width * k); c.height = Math.round(i.height * k);
+    c.getContext("2d").drawImage(i, 0, 0, c.width, c.height);
+    const u = c.toDataURL("image/webp", q);
+    ok(u.startsWith("data:image/webp") ? u : c.toDataURL("image/jpeg", q));
+  };
+  i.onerror = no; i.src = URL.createObjectURL(file);
+});
 document.addEventListener("mousedown", e => { if (e.target.closest(".tb")) e.preventDefault(); });
 document.addEventListener("click", e => {
-  const c = e.target.closest(".tb button")?.dataset.c; if (!c) return;
-  const x = (a, b) => document.execCommand(a, false, b);
-  ({ bold: () => x("bold"), italic: () => x("italic"), underline: () => x("underline"), strike: () => x("strikeThrough"), h2: () => x("formatBlock", "H2"), p: () => x("formatBlock", "P"), quote: () => x("formatBlock", "BLOCKQUOTE"), ul: () => x("insertUnorderedList"), ol: () => x("insertOrderedList"), link: () => { const u = prompt("Paste the link (https://...)"); if (u) x("createLink", u); }, clear: () => x("removeFormat") })[c]();
+  const b = e.target.closest(".tb button"); if (!b) return;
+  const x = (a, v) => document.execCommand(a, false, v);
+  ({ bold: () => x("bold"), italic: () => x("italic"), underline: () => x("underline"), strike: () => x("strikeThrough"), h2: () => x("formatBlock", "H2"), p: () => x("formatBlock", "P"), quote: () => x("formatBlock", "BLOCKQUOTE"), ul: () => x("insertUnorderedList"), ol: () => x("insertOrderedList"), clear: () => x("removeFormat"),
+    link: () => { const u = prompt("Paste the link (https://...)"); if (u) x("createLink", u); },
+    img: () => { edEl = b.closest(".tb").nextElementSibling; const s = getSelection(); rng = s.rangeCount && edEl.contains(s.anchorNode) ? s.getRangeAt(0) : null; $("#inl").click(); }
+  })[b.dataset.c]();
 });
-const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
-let posts = [], view = "dash", editing = null, started = false;
+$("#inl").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || !edEl) return;
+  const a = prompt("Describe this image in a few words (alt text, helps search and screen readers):", "");
+  if (a === null) return;
+  try {
+    say("Uploading image…");
+    const data = await shrink(f, 1000, .8);
+    const r = await F.addDoc(F.collection(db, "images"), { data, alt: a, at: F.serverTimestamp() });
+    edEl.focus(); const s = getSelection(); s.removeAllRanges();
+    if (rng) s.addRange(rng); else { const g = document.createRange(); g.selectNodeContents(edEl); g.collapse(false); s.addRange(g); }
+    document.execCommand("insertHTML", false, `<img data-i="${r.id}" alt="${esc(a)}" src="${data}">`);
+    say("Image added.");
+  } catch (x) { say(x.code ? msg(x.code) : "That file could not be read as an image."); }
+};
+$("#pfile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    img = { pend: await shrink(f, 900, .8), thumb: await shrink(f, 360, .7), poster: img.poster };
+    $("#pv").src = img.thumb; $("#pv").hidden = false; pf.elements.posterUrl.value = "";
+  } catch { say("That file could not be read as an image."); }
+};
 
 function show(v) {
   view = v; say("");
   document.querySelectorAll(".side button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  const isPost = T[v] !== undefined;
+  const isPost = v === "review" || v === "story";
   $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs";
   if (isPost) {
     pf.reset();
-    pf.querySelector(".rv").hidden = v !== "review";
+    pf.querySelector(".rv").hidden = v !== "review"; $("#typeRow").hidden = v !== "story";
     ["director", "release", "score", "reviewed"].forEach(n => pf.elements[n].required = v === "review");
   }
   render();
 }
+const mine = () => posts.filter(p => view === "review" ? p.type === "review" : p.type !== "review");
 function render() {
   if (view === "dash") {
     const n = t => posts.filter(p => p.type === t).length;
-    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${T[t]}s</div>`).join("")}<div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${T[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
+    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${KIND[t]}s</div>`).join("")}<div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${KIND[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
   }
-  if (T[view]) {
-    $("#pt").textContent = (editing ? "Edit " : "New ") + T[view].toLowerCase();
-    $("#items").innerHTML = posts.filter(p => p.type === view).map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing here yet.</p>`;
+  if (view === "review" || view === "story") {
+    $("#pt").textContent = (editing ? "Edit " : "New ") + (view === "review" ? "film review" : "article or news");
+    $("#items").innerHTML = mine().map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><span class="muted">${KIND[p.type]}</span><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing here yet.</p>`;
   }
 }
-pf.onreset = () => { editing = null; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); render(); }); };
+pf.onreset = () => { editing = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); render(); }); };
 pf.onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(pf)), body = clean($("#body").innerHTML);
   if (!$("#body").textContent.trim()) return say("Please write something first.");
-  const d = { type: view, title: f.title.trim(), poster: f.poster.trim(), body };
-  if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), release: f.release, reviewed: f.reviewed, score: +f.score });
   try {
+    let poster = img.poster, thumb = img.thumb || "";
+    const url = f.posterUrl.trim();
+    if (img.pend) { say("Uploading image…"); poster = (await F.addDoc(F.collection(db, "images"), { data: img.pend, alt: f.alt, at: F.serverTimestamp() })).id; }
+    else if (url) { poster = url; thumb = ""; }
+    else if (/^https?:/.test(poster)) { poster = ""; thumb = ""; }
+    const d = { type: view === "review" ? "review" : f.type, title: f.title.trim(), poster, thumb, alt: f.alt.trim(), keywords: f.keywords.trim(), body };
+    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), release: f.release, reviewed: f.reviewed, score: +f.score });
     if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
     else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
     pf.reset(); say("Published!");
@@ -111,8 +160,11 @@ $("#items").onclick = e => {
   const { edit, del } = e.target.dataset;
   if (edit) {
     const p = posts.find(x => x.id === edit); pf.reset(); editing = edit;
-    for (const k of ["title", "poster", "director", "studio", "release", "reviewed", "score"]) pf.elements[k].value = p[k] ?? "";
-    $("#body").innerHTML = clean(p.body); render(); pf.scrollIntoView();
+    for (const k of ["title", "alt", "keywords", "director", "studio", "release", "reviewed", "score"]) pf.elements[k].value = p[k] ?? "";
+    if (view === "story") pf.elements.type.value = p.type;
+    img = { poster: p.poster || "", thumb: p.thumb || "" }; pf.elements.posterUrl.value = /^https?:/.test(p.poster) ? p.poster : "";
+    const pv = $("#pv"); pv.hidden = !(p.thumb || /^http/.test(p.poster)); pv.src = p.thumb || p.poster || "";
+    $("#body").innerHTML = clean(p.body); hydrate($("#body")); render(); pf.scrollIntoView();
   }
   if (del) {
     if (e.target.textContent === "Delete") e.target.textContent = "Click again to delete";
@@ -122,7 +174,7 @@ $("#items").onclick = e => {
 $("#prf").onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
-  try { await F.setDoc(F.doc(db, "profile", "main"), { name: f.name.trim(), tagline: f.tagline.trim(), photo: f.photo.trim(), bio: clean($("#bio").innerHTML) }); say("Profile saved."); }
+  try { await F.setDoc(F.doc(db, "profile", "main"), { name: f.name.trim(), tagline: f.tagline.trim(), photo: f.photo.trim(), threads: f.threads.trim(), bio: clean($("#bio").innerHTML) }); say("Profile saved."); }
   catch (x) { say(msg(x.code)); }
 };
 $("#copy").onclick = () => navigator.clipboard.writeText($("#subList").value).then(() => say("Emails copied."));
@@ -133,8 +185,9 @@ function start() {
   F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => { posts = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
   F.onSnapshot(F.collection(db, "subscribers"), s => { $("#cnt").textContent = s.size; $("#subList").value = s.docs.map(d => d.id).join("\n"); render(); });
   F.getDoc(F.doc(db, "profile", "main")).then(s => {
-    const p = s.data() || {}; const f = $("#prf").elements;
-    f.name.value = p.name || ""; f.tagline.value = p.tagline || ""; f.photo.value = p.photo || ""; $("#bio").innerHTML = clean(p.bio);
+    const p = s.data() || {}, f = $("#prf").elements;
+    f.name.value = p.name || ""; f.tagline.value = p.tagline || ""; f.photo.value = p.photo || ""; f.threads.value = p.threads || "";
+    $("#bio").innerHTML = clean(p.bio); hydrate($("#bio"));
   });
   show("dash");
 }
