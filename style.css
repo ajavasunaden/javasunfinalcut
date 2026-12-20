@@ -81,3 +81,6 @@ img:not([src]){visibility:hidden}
 #aboutBox .avatar{display:block}
 #aboutBox h1{margin-bottom:6px}
 #aboutBox p{margin:0 0 18px}
+.pw{position:relative}.pw input{padding-right:50px}
+.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--lite);padding:8px;border-radius:50%;line-height:0}
+.pw button line{display:none}.pw button.on line{display:inline}
