@@ -15,7 +15,6 @@
     <a href="#reviews">Reviews</a><a href="#news">News</a><a href="#profile">About</a><a href="#subscribe">Subscribe</a>
     <span id="who" class="muted"></span>
     <a id="adminLink" href="admin.html" hidden>Admin</a>
-    <button id="tr" class="ghost" translate="no"></button>
     <a id="inLink" class="btn dark" href="login.html">Sign in</a>
     <button id="outBtn" class="ghost" hidden>Sign out</button>
   </div>
@@ -64,7 +63,7 @@
 <div id="gt" style="display:none"></div>
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate } from "./firebase.js";
-let posts = [], user = null, stop = null, profile = {}, last = null;
+let loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
 const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
 const lc = s => String(s || "").toLowerCase();
 const isUrl = s => /^https?:/.test(s || "");
@@ -102,12 +101,13 @@ function route() {
   stop?.(); stop = null;
   const h = location.hash, id = hashId(), p = posts.find(x => x.id === id);
   $("#home").hidden = !!p || h === "#profile"; $("#detail").hidden = !p; $("#about").hidden = h !== "#profile";
+  if (on && loaded && !(p && p.type === "review")) return setTr(false);
   if (h === "#profile") { showProfile(); return; }
   if (!p) return;
   const rv = p.type === "review";
   const info = [["Director", p.director], ["Studio", p.studio], ["Released", mon(p.release)], ["Reviewed on", day(p.reviewed)]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join("");
   $("#content").innerHTML = (rv ? full(p, "poster") : p.poster ? full(p, "cover") : "") + `<h1>${esc(p.title)}</h1>` +
-    (rv ? `<p><span class="score">${esc(p.score)}/10</span></p><dl class="info">${info}</dl>` : `<p class="muted">${kind(p)} · ${when(p)}</p>`) +
+    (rv ? `<p><span class="score">${esc(p.score)}/10</span></p><dl class="info">${info}</dl><p><button class="ghost trBtn" translate="no">${on ? "Show original" : "Translate to English"}</button></p>` : `<p class="muted">${kind(p)} · ${when(p)}</p>`) +
     `<div class="body">${clean(p.body)}</div>`;
   hydrate($("#content"));
   document.title = p.title + " | Javasun Final Cut";
@@ -127,8 +127,8 @@ $("#outBtn").onclick = () => A.signOut(auth);
 
 // Translate to English (Google Translate)
 const on = /googtrans=\/id\/en/.test(document.cookie);
-$("#tr").textContent = on ? "Show original" : "Translate to English";
-$("#tr").onclick = () => { document.cookie = on ? "googtrans=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT" : "googtrans=/id/en;path=/"; location.reload(); };
+const setTr = v => { document.cookie = v ? "googtrans=/id/en;path=/" : "googtrans=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT"; location.reload(); };
+$("#content").onclick = e => { if (e.target.closest(".trBtn")) setTr(!on); };
 if (on) {
   window.gtInit = () => new google.translate.TranslateElement({ pageLanguage: "id", includedLanguages: "en", autoDisplay: false }, "gt");
   document.head.append(Object.assign(document.createElement("script"), { src: "https://translate.google.com/translate_a/element.js?cb=gtInit" }));
@@ -164,7 +164,7 @@ if (ready) {
     route();
   });
   F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
-    posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, _t: txt(x.body) }; }); list(); route();
+    posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, _t: txt(x.body) }; }); loaded = true; list(); route();
   });
   F.onSnapshot(F.doc(db, "profile", "main"), s => { profile = s.data() || {}; if (location.hash === "#profile") showProfile(); });
 }
