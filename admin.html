@@ -6,198 +6,163 @@
 <link rel="icon" href="Favicon.webp" type="image/webp">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="style.css" rel="stylesheet">
-<meta name="robots" content="noindex">
-<title>Admin | Javasun Final Cut</title>
+<title>Javasun Final Cut</title>
 </head>
 <body>
-<div id="gate" class="wrap" style="padding-top:40px"></div>
-<div id="app" class="adm" hidden>
-  <aside class="side">
-    <div class="brand">Javasun Final Cut</div>
-    <button data-v="dash">Dashboard</button>
-    <button data-v="review">Film review</button>
-    <button data-v="story">Articles &amp; news</button>
-    <button data-v="profile">Profile</button>
-    <button data-v="subs">Subscribers</button>
-    <hr><a href="index.html">← View website</a><button id="out">Sign out</button>
-  </aside>
-  <main class="panel">
-    <p id="note" class="score" role="status"></p>
-    <input type="file" id="inl" accept="image/*" hidden>
-    <section id="dash"></section>
-    <section id="post" hidden>
-      <form id="pf" class="stack">
-        <h2 id="pt"></h2>
-        <label id="typeRow">Category<select name="type"><option value="article">Article</option><option value="news">News</option></select></label>
-        <input name="title" placeholder="Title" required>
-        <label>Poster / cover image<input id="pfile" type="file" accept="image/*"></label>
-        <input name="posterUrl" type="url" placeholder="…or paste an image link (https://...)">
-        <img id="pv" class="poster" style="max-width:120px" alt="" hidden>
-        <input name="alt" placeholder="Image description (alt text), e.g. Poster of Spider-Man: Brand New Day">
-        <input name="keywords" placeholder="Keywords for search, separated by commas">
-        <div class="rv stack">
-          <div class="two"><input name="director" placeholder="Director"><input name="studio" placeholder="Production studio"></div>
-          <div class="two"><label>Release month<input name="release" type="month"></label><label>Reviewed on<input name="reviewed" type="date"></label></div>
-          <input name="score" type="number" min="0" max="10" step="0.1" placeholder="Score (0–10)">
-        </div>
-        <div class="tb"></div>
-        <div class="ed" id="body" contenteditable data-ph="Write here..."></div>
-        <div class="row"><button>Publish</button><button type="reset" class="ghost">Clear</button></div>
-      </form>
-      <h2 style="margin-top:44px">Published</h2><div id="items"></div>
-    </section>
-    <section id="prof" hidden>
-      <form id="prf" class="stack">
-        <h2>Reviewer profile</h2>
-        <input name="name" placeholder="Name" required>
-        <input name="tagline" placeholder="Short tagline">
-        <input name="photo" type="url" placeholder="Photo URL">
-        <input name="threads" placeholder="Threads username or link, e.g. @javasun">
-        <div class="tb"></div>
-        <div class="ed" id="bio" contenteditable data-ph="About you..."></div>
-        <div><button>Save profile</button></div>
-      </form>
-    </section>
-    <section id="subs" hidden>
-      <h2>Subscribers (<span id="cnt">0</span>)</h2>
-      <textarea id="subList" rows="10" readonly aria-label="Subscriber emails" style="margin:14px 0"></textarea>
-      <button id="copy" class="dark">Copy all emails</button>
-    </section>
-  </main>
+<nav class="wrap">
+  <a class="brand" href="#">Javasun Final Cut</a>
+  <div class="row">
+    <a href="#reviews">Reviews</a><a href="#news">News</a><a href="#profile">About</a><a href="#subscribe">Subscribe</a>
+    <span id="who" class="muted"></span>
+    <a id="adminLink" href="admin.html" hidden>Admin</a>
+    <a id="inLink" class="btn dark" href="login.html">Sign in</a>
+    <button id="outBtn" class="ghost" hidden>Sign out</button>
+  </div>
+</nav>
+<main>
+  <div id="home">
+    <header class="hero">
+      <h1>Every film gets a final cut.</h1>
+      <p>Every story leaves an impression. Here’s mine.</p>
+      <a class="btn" href="#reviews">Read the reviews</a>
+      <input id="search" class="hsearch" type="search" placeholder="Search reviews, news and articles" aria-label="Search">
+    </header>
+    <div class="wrap">
+      <div id="browse">
+      <h2 class="sec" id="reviews">Latest reviews</h2>
+            <div id="rv" class="grid films"></div>
+      <h2 class="sec" id="news">News &amp; articles</h2>
+      <div id="nw" class="grid"></div>
+      </div>
+    </div>
+  </div>
+  <article id="detail" class="wrap article" hidden>
+    <div id="content"></div>
+    <h2>Comments</h2>
+    <form id="commentForm" class="stack" style="margin:16px 0" hidden>
+      <textarea id="commentText" rows="3" maxlength="1000" placeholder="What did you think?" aria-label="Your comment" required></textarea>
+      <div><button>Post comment</button></div>
+    </form>
+    <p id="signNote" class="muted"><a class="score" href="login.html">Sign in</a> to join the discussion.</p>
+    <div id="comments"></div>
+  </article>
+  <section id="about" class="wrap article" hidden><div id="aboutBox"></div></section>
+</main>
+<div class="wrap">
+  <section id="subscribe" class="band">
+    <h2>Get new reviews first</h2>
+    <form id="subForm">
+      <input id="subEmail" type="email" placeholder="you@email.com" aria-label="Email" required>
+      <button>Subscribe</button>
+    </form>
+    <p id="subMsg" role="status"></p>
+  </section>
+  <footer class="muted">© 2026 Javasun Final Cut</footer>
 </div>
+<div id="gt" style="display:none"></div>
 <script type="module">
-import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate } from "./firebase.js";
-const KIND = { review: "Film review", article: "Article", news: "News" };
-const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["img", "Image", "Insert image"], ["clear", "Clear", "Remove formatting"]];
-document.querySelectorAll(".tb").forEach(t => t.innerHTML = BTN.map(b => `<button type="button" data-c="${b[0]}" title="${b[2]}" aria-label="${b[2]}">${b[1]}</button>`).join(""));
-const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
-let posts = [], view = "dash", editing = null, started = false, img = { poster: "", thumb: "" }, rng = null, edEl = null;
+import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate } from "./firebase.js";
+let loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
+const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
+const lc = s => String(s || "").toLowerCase();
+const isUrl = s => /^https?:/.test(s || "");
+const alt = p => esc(p.alt || p.title);
+const thumb = (p, c) => { const s = p.thumb || (isUrl(p.poster) ? p.poster : ""); return s ? `<img class="${c}" src="${esc(s)}" alt="${alt(p)}" loading="lazy">` : `<div class="${c}"></div>`; };
+const full = (p, c) => !p.poster ? `<div class="${c}"></div>` : isUrl(p.poster) ? `<img class="${c}" src="${esc(p.poster)}" alt="${alt(p)}">` : `<img class="${c}" data-i="${esc(p.poster)}" alt="${alt(p)}">`;
+const when = p => p.at?.toDate().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) || "";
+const kind = p => p.type === "news" ? "News" : "Article";
+const hashId = () => location.hash.startsWith("#post/") ? location.hash.slice(6) : "";
+const card = p => p.type === "review"
+  ? `<a class="card" href="#post/${p.id}">${thumb(p, "poster")}<h3>${esc(p.title)}</h3><span class="score">${esc(p.score)}/10</span> <span class="muted">${mon(p.release)}</span></a>`
+  : `<a class="card" href="#post/${p.id}">${thumb(p, "poster wide")}<span class="tag">${kind(p)}</span><h3>${esc(p.title)}</h3><span class="muted">${esc(p._t.slice(0, 110))}…</span></a>`;
+// 0 = title, 1 = keywords, 2 = text; 9 = no match
+const tier = (p, w) => lc(p.title).includes(w) ? 0 : lc(p.keywords).includes(w) ? 1 : (lc(p._t).includes(w) || lc(p.director).includes(w) || lc(p.studio).includes(w)) ? 2 : 9;
 
-const shrink = (file, max, q) => new Promise((ok, no) => {
-  const i = new Image();
-  i.onload = () => {
-    const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement("canvas");
-    c.width = Math.round(i.width * k); c.height = Math.round(i.height * k);
-    c.getContext("2d").drawImage(i, 0, 0, c.width, c.height);
-    const u = c.toDataURL("image/webp", q);
-    ok(u.startsWith("data:image/webp") ? u : c.toDataURL("image/jpeg", q));
-  };
-  i.onerror = no; i.src = URL.createObjectURL(file);
-});
-document.addEventListener("mousedown", e => { if (e.target.closest(".tb")) e.preventDefault(); });
-document.addEventListener("click", e => {
-  const b = e.target.closest(".tb button"); if (!b) return;
-  const x = (a, v) => document.execCommand(a, false, v);
-  ({ bold: () => x("bold"), italic: () => x("italic"), underline: () => x("underline"), strike: () => x("strikeThrough"), h2: () => x("formatBlock", "H2"), p: () => x("formatBlock", "P"), quote: () => x("formatBlock", "BLOCKQUOTE"), ul: () => x("insertUnorderedList"), ol: () => x("insertOrderedList"), clear: () => x("removeFormat"),
-    link: () => { const u = prompt("Paste the link (https://...)"); if (u) x("createLink", u); },
-    img: () => { edEl = b.closest(".tb").nextElementSibling; const s = getSelection(); rng = s.rangeCount && edEl.contains(s.anchorNode) ? s.getRangeAt(0) : null; $("#inl").click(); }
-  })[b.dataset.c]();
-});
-$("#inl").onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f || !edEl) return;
-  const a = prompt("Describe this image in a few words (alt text, helps search and screen readers):", "");
-  if (a === null) return;
-  try {
-    say("Uploading image…");
-    const data = await shrink(f, 1000, .8);
-    const r = await F.addDoc(F.collection(db, "images"), { data, alt: a, at: F.serverTimestamp() });
-    edEl.focus(); const s = getSelection(); s.removeAllRanges();
-    if (rng) s.addRange(rng); else { const g = document.createRange(); g.selectNodeContents(edEl); g.collapse(false); s.addRange(g); }
-    document.execCommand("insertHTML", false, `<img data-i="${r.id}" alt="${esc(a)}" src="${data}">`);
-    say("Image added.");
-  } catch (x) { say(x.code ? msg(x.code) : "That file could not be read as an image."); }
-};
-$("#pfile").onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  try {
-    img = { pend: await shrink(f, 900, .8), thumb: await shrink(f, 360, .7), poster: img.poster };
-    $("#pv").src = img.thumb; $("#pv").hidden = false; pf.elements.posterUrl.value = "";
-  } catch { say("That file could not be read as an image."); }
-};
-
-function show(v) {
-  view = v; say("");
-  document.querySelectorAll(".side button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  const isPost = v === "review" || v === "story";
-  $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs";
-  if (isPost) {
-    pf.reset();
-    pf.querySelector(".rv").hidden = v !== "review"; $("#typeRow").hidden = v !== "story";
-    ["director", "release", "score", "reviewed"].forEach(n => pf.elements[n].required = v === "review");
-  }
-  render();
+function list() {
+  const raw = $("#search").value.trim(), words = lc(raw).split(/\s+/).filter(Boolean);
+  const rank = ps => ps.map(p => ({ p, t: Math.max(...words.map(w => tier(p, w))) })).filter(x => x.t < 9).sort((a, b) => a.t - b.t).map(x => x.p);
+  let rv = posts.filter(p => p.type === "review").sort((a, b) => (b.release || "").localeCompare(a.release || ""));
+  let nw = posts.filter(p => p.type !== "review");
+  if (raw) { rv = rank(rv); nw = rank(nw); }
+  $("#rv").innerHTML = rv.map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
+  $("#nw").innerHTML = nw.map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
 }
-const mine = () => posts.filter(p => view === "review" ? p.type === "review" : p.type !== "review");
-function render() {
-  if (view === "dash") {
-    const n = t => posts.filter(p => p.type === t).length;
-    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${KIND[t]}s</div>`).join("")}<div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${KIND[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
-  }
-  if (view === "review" || view === "story") {
-    $("#pt").textContent = (editing ? "Edit " : "New ") + (view === "review" ? "film review" : "article or news");
-    $("#items").innerHTML = mine().map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><span class="muted">${KIND[p.type]}</span><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing here yet.</p>`;
-  }
+function showProfile() {
+  const t = profile.threads || "", th = t ? (isUrl(t) ? t : "https://www.threads.com/@" + t.replace(/^@/, "")) : "";
+  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="${esc(profile.name || "Profile photo")}">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p>${th ? `<p><a class="btn dark" href="${esc(th)}" target="_blank" rel="noopener noreferrer">Follow on Threads</a></p>` : ""}<div class="body">${clean(profile.bio || "")}</div>`;
+  hydrate($("#aboutBox"));
 }
-pf.onreset = () => { editing = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); render(); }); };
-pf.onsubmit = async e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(pf)), body = clean($("#body").innerHTML);
-  if (!$("#body").textContent.trim()) return say("Please write something first.");
-  try {
-    let poster = img.poster, thumb = img.thumb || "";
-    const url = f.posterUrl.trim();
-    if (img.pend) { say("Uploading image…"); poster = (await F.addDoc(F.collection(db, "images"), { data: img.pend, alt: f.alt, at: F.serverTimestamp() })).id; }
-    else if (url) { poster = url; thumb = ""; }
-    else if (/^https?:/.test(poster)) { poster = ""; thumb = ""; }
-    const d = { type: view === "review" ? "review" : f.type, title: f.title.trim(), poster, thumb, alt: f.alt.trim(), keywords: f.keywords.trim(), body };
-    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), release: f.release, reviewed: f.reviewed, score: +f.score });
-    if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
-    else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
-    pf.reset(); say("Published!");
-  } catch (x) { say(msg(x.code)); }
-};
-$("#items").onclick = e => {
-  const { edit, del } = e.target.dataset;
-  if (edit) {
-    const p = posts.find(x => x.id === edit); pf.reset(); editing = edit;
-    for (const k of ["title", "alt", "keywords", "director", "studio", "release", "reviewed", "score"]) pf.elements[k].value = p[k] ?? "";
-    if (view === "story") pf.elements.type.value = p.type;
-    img = { poster: p.poster || "", thumb: p.thumb || "" }; pf.elements.posterUrl.value = /^https?:/.test(p.poster) ? p.poster : "";
-    const pv = $("#pv"); pv.hidden = !(p.thumb || /^http/.test(p.poster)); pv.src = p.thumb || p.poster || "";
-    $("#body").innerHTML = clean(p.body); hydrate($("#body")); render(); pf.scrollIntoView();
-  }
-  if (del) {
-    if (e.target.textContent === "Delete") e.target.textContent = "Click again to delete";
-    else F.deleteDoc(F.doc(db, "posts", del));
-  }
-};
-$("#prf").onsubmit = async e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target));
-  try { await F.setDoc(F.doc(db, "profile", "main"), { name: f.name.trim(), tagline: f.tagline.trim(), photo: f.photo.trim(), threads: f.threads.trim(), bio: clean($("#bio").innerHTML) }); say("Profile saved."); }
-  catch (x) { say(msg(x.code)); }
-};
-$("#copy").onclick = () => navigator.clipboard.writeText($("#subList").value).then(() => say("Emails copied."));
-document.querySelector(".side").onclick = e => { if (e.target.dataset.v) show(e.target.dataset.v); };
-$("#out").onclick = () => A.signOut(auth);
-
-function start() {
-  F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => { posts = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
-  F.onSnapshot(F.collection(db, "subscribers"), s => { $("#cnt").textContent = s.size; $("#subList").value = s.docs.map(d => d.id).join("\n"); render(); });
-  F.getDoc(F.doc(db, "profile", "main")).then(s => {
-    const p = s.data() || {}, f = $("#prf").elements;
-    f.name.value = p.name || ""; f.tagline.value = p.tagline || ""; f.photo.value = p.photo || ""; f.threads.value = p.threads || "";
-    $("#bio").innerHTML = clean(p.bio); hydrate($("#bio"));
+function route() {
+  stop?.(); stop = null;
+  const h = location.hash, id = hashId(), p = posts.find(x => x.id === id);
+  $("#home").hidden = !!p || h === "#profile"; $("#detail").hidden = !p; $("#about").hidden = h !== "#profile";
+  if (on && loaded && !(p && p.type === "review")) return setTr(false);
+  if (h === "#profile") { showProfile(); return; }
+  if (!p) return;
+  const rv = p.type === "review";
+  const info = [["Director", p.director], ["Studio", p.studio], ["Released", mon(p.release)], ["Reviewed on", day(p.reviewed)]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join("");
+  $("#content").innerHTML = (rv ? full(p, "poster") : p.poster ? full(p, "cover") : "") + `<h1>${esc(p.title)}</h1>` +
+    (rv ? `<p><span class="score">${esc(p.score)}/10</span></p><dl class="info">${info}</dl><p><button class="ghost trBtn" translate="no">${on ? "Show original" : "Translate to English"}</button></p>` : `<p class="muted">${kind(p)} · ${when(p)}</p>`) +
+    `<div class="body">${clean(p.body)}</div>`;
+  hydrate($("#content"));
+  document.title = p.title + " | Javasun Final Cut";
+  if (last !== id) { scrollTo(0, 0); last = id; }
+  if (!ready) return;
+  stop = F.onSnapshot(F.query(F.collection(db, "posts", id, "comments"), F.orderBy("at", "desc")), snap => {
+    $("#comments").innerHTML = snap.docs.map(d => {
+      const c = d.data();
+      const del = user && (user.uid === c.uid || user.uid === ADMIN_UID) ? `<button class="link" data-del="${d.id}">Delete</button>` : "";
+      return `<div class="comment"><strong>${esc(c.name)}</strong><p>${esc(c.text)}</p>${del}</div>`;
+    }).join("") || `<p class="muted">No comments yet. Be the first.</p>`;
   });
-  show("dash");
 }
-if (!ready) $("#gate").innerHTML = "<h2>Not connected</h2><p>Fill in your Firebase settings in firebase.js first.</p>";
-else A.onAuthStateChanged(auth, u => {
-  const ok = u?.uid === ADMIN_UID;
-  $("#app").hidden = !ok; $("#gate").hidden = ok;
-  $("#gate").innerHTML = u ? `<h2>No access</h2><p>This account is not the admin. <a class="score" href="index.html">Back to the website</a></p>` : `<h2>Admin area</h2><p>Please <a class="score" href="login.html?next=admin.html">sign in</a> first.</p>`;
-  if (ok && !started) { started = true; start(); }
-});
+$("#search").oninput = list;
+onhashchange = route;
+$("#outBtn").onclick = () => A.signOut(auth);
+
+// Translate to English (Google Translate)
+const on = /googtrans=\/id\/en/.test(document.cookie);
+const setTr = v => { document.cookie = v ? "googtrans=/id/en;path=/" : "googtrans=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT"; location.reload(); };
+$("#content").onclick = e => { if (e.target.closest(".trBtn")) setTr(!on); };
+if (on) {
+  window.gtInit = () => new google.translate.TranslateElement({ pageLanguage: "id", includedLanguages: "en", autoDisplay: false }, "gt");
+  document.head.append(Object.assign(document.createElement("script"), { src: "https://translate.google.com/translate_a/element.js?cb=gtInit" }));
+}
+
+$("#commentForm").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("#commentText").value.trim();
+  if (!text) return;
+  try {
+    await F.addDoc(F.collection(db, "posts", hashId(), "comments"), { uid: user.uid, name: (user.displayName || "Film fan").slice(0, 40), text, at: F.serverTimestamp() });
+    e.target.reset();
+  } catch (x) { alert(msg(x.code)); }
+};
+$("#comments").onclick = e => { const id = e.target.dataset.del; if (id) F.deleteDoc(F.doc(db, "posts", hashId(), "comments", id)); };
+$("#subForm").onsubmit = async e => {
+  e.preventDefault();
+  if (!ready) return $("#subMsg").textContent = "The website is not connected yet.";
+  const email = $("#subEmail").value.trim().toLowerCase();
+  try {
+    await F.setDoc(F.doc(db, "subscribers", email), { email, at: F.serverTimestamp() });
+    $("#subMsg").textContent = "You're subscribed. Thank you!"; e.target.reset();
+  } catch { $("#subMsg").textContent = "This email is already subscribed, or something went wrong."; }
+};
+list();
+if (ready) {
+  A.onAuthStateChanged(auth, u => {
+    user = u;
+    $("#who").textContent = u?.displayName || "";
+    $("#inLink").hidden = !!u; $("#outBtn").hidden = !u;
+    $("#adminLink").hidden = u?.uid !== ADMIN_UID;
+    $("#commentForm").hidden = !u; $("#signNote").hidden = !!u;
+    route();
+  });
+  F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
+    posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, _t: txt(x.body) }; }); loaded = true; list(); route();
+  });
+  F.onSnapshot(F.doc(db, "profile", "main"), s => { profile = s.data() || {}; if (location.hash === "#profile") showProfile(); });
+}
 </script>
 </body>
 </html>
