@@ -23,3 +23,9 @@ if ($("#reset")) $("#reset").onclick = async () => {
   try { await A.sendPasswordResetEmail(auth, em); say("Password reset email sent. Please check your inbox."); }
   catch (e) { say(msg(e.code)); }
 };
+$("#eye").onclick = () => {
+  const p = $("#pass"), show = p.type === "password";
+  p.type = show ? "text" : "password";
+  $("#eye").classList.toggle("on", show);
+  $("#eye").setAttribute("aria-label", show ? "Hide password" : "Show password");
+};
