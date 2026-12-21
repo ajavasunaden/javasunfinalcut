@@ -12,9 +12,9 @@
 <nav class="wrap">
   <a class="brand" href="#">Javasun Final Cut</a>
   <div class="row">
-    <a href="#reviews">Reviews</a><a href="#news">News</a><a href="#profile">About</a><a href="#subscribe">Subscribe</a>
-    <span id="who" class="muted"></span>
-    <a id="adminLink" href="admin.html" hidden>Admin</a>
+    <a class="hm" href="#reviews">Reviews</a><a class="hm" href="#news">News</a><a href="#profile">About</a><a class="hm" href="#subscribe">Subscribe</a>
+    <span id="who" class="muted hm"></span>
+    <a id="adminLink" class="hm" href="admin.html" hidden>Admin</a>
     <a id="inLink" class="btn dark" href="login.html">Sign in</a>
     <button id="outBtn" class="ghost" hidden>Sign out</button>
   </div>
@@ -30,6 +30,7 @@
     <div class="wrap">
       <div id="browse">
       <h2 class="sec" id="reviews">Latest reviews</h2>
+      <div class="filters"><select id="fm" aria-label="Month reviewed"></select><select id="fy" aria-label="Year reviewed"></select><select id="fs" aria-label="Studio"></select><button id="fr" class="ghost" hidden>Reset</button></div>
             <div id="rv" class="grid films"></div>
       <h2 class="sec" id="news">News &amp; articles</h2>
       <div id="nw" class="grid"></div>
@@ -62,7 +63,7 @@
 <div id="gt" style="display:none"></div>
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate } from "./firebase.js";
-let loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
+let seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
 const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
 const lc = s => String(s || "").toLowerCase();
 const isUrl = s => /^https?:/.test(s || "");
@@ -71,7 +72,18 @@ const thumb = (p, c) => { const s = p.thumb || (isUrl(p.poster) ? p.poster : "")
 const full = (p, c) => !p.poster ? `<div class="${c}"></div>` : isUrl(p.poster) ? `<img class="${c}" src="${esc(p.poster)}" alt="${alt(p)}">` : `<img class="${c}" data-i="${esc(p.poster)}" alt="${alt(p)}">`;
 const when = p => p.at?.toDate().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) || "";
 const kind = p => p.type === "news" ? "News" : "Article";
-const hashId = () => location.hash.startsWith("#post/") ? location.hash.slice(6) : "";
+const hashId = () => location.hash.startsWith("#post/") ? location.hash.slice(6).split("/")[0] : "";
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function fillFilters() {
+  const keep = [$("#fm").value, $("#fy").value, $("#fs").value], rv = posts.filter(p => p.type === "review");
+  const years = [...new Set(rv.map(p => (p.reviewed || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+  const studios = [...new Set(rv.map(p => p.studio).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+  $("#fm").innerHTML = opt("", "All months") + MONTHS.map((m, i) => opt(String(i + 1).padStart(2, "0"), m)).join("");
+  $("#fy").innerHTML = opt("", "All years") + years.map(y => opt(y, y)).join("");
+  $("#fs").innerHTML = opt("", "All studios") + studios.map(s => opt(s, s)).join("");
+  $("#fm").value = keep[0]; $("#fy").value = keep[1]; $("#fs").value = keep[2];
+}
 const card = p => p.type === "review"
   ? `<a class="card" href="#post/${p.id}">${thumb(p, "poster")}<h3>${esc(p.title)}</h3><span class="score">${esc(p.score)}/10</span> <span class="muted">${mon(p.release)}</span></a>`
   : `<a class="card" href="#post/${p.id}">${thumb(p, "poster wide")}<span class="tag">${kind(p)}</span><h3>${esc(p.title)}</h3><span class="muted">${esc(p._t.slice(0, 110))}…</span></a>`;
@@ -83,13 +95,17 @@ function list() {
   const rank = ps => ps.map(p => ({ p, t: Math.max(...words.map(w => tier(p, w))) })).filter(x => x.t < 9).sort((a, b) => a.t - b.t).map(x => x.p);
   let rv = posts.filter(p => p.type === "review").sort((a, b) => (b.release || "").localeCompare(a.release || ""));
   let nw = posts.filter(p => p.type !== "review");
+  const [fm, fy, fs] = [$("#fm").value, $("#fy").value, $("#fs").value];
+  $("#fr").hidden = !(fm || fy || fs);
+  rv = rv.filter(p => (!fm || (p.reviewed || "").slice(5, 7) === fm) && (!fy || (p.reviewed || "").slice(0, 4) === fy) && (!fs || p.studio === fs));
   if (raw) { rv = rank(rv); nw = rank(nw); }
   $("#rv").innerHTML = rv.map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
   $("#nw").innerHTML = nw.map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
 }
 function showProfile() {
-  const t = profile.threads || "", th = t ? (isUrl(t) ? t : "https://www.threads.com/@" + t.replace(/^@/, "")) : "";
-  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="${esc(profile.name || "Profile photo")}">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p>${th ? `<p><a class="btn dark" href="${esc(th)}" target="_blank" rel="noopener noreferrer">Follow on Threads</a></p>` : ""}<div class="body">${clean(profile.bio || "")}</div>`;
+  const lk = (v, base) => v ? (isUrl(v) ? v : base + v.replace(/^@/, "")) : "";
+  const soc = [["Threads", lk(profile.threads, "https://www.threads.com/@")], ["Instagram", lk(profile.instagram, "https://www.instagram.com/")]].filter(x => x[1]).map(([n, u]) => `<a class="btn dark" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Follow on ${n}</a>`).join("");
+  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="${esc(profile.name || "Profile photo")}">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p>${soc ? `<p class="row">${soc}</p>` : ""}<div class="body">${clean(profile.bio || "")}</div>`;
   hydrate($("#aboutBox"));
 }
 function route() {
@@ -100,7 +116,8 @@ function route() {
   if (h === "#profile") { showProfile(); return; }
   if (!p) return;
   const rv = p.type === "review";
-  const info = [["Director", p.director], ["Studio", p.studio], ["Released", mon(p.release)], ["Reviewed on", day(p.reviewed)]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join("");
+  const who = !p.reviewer ? `<a class="rev" href="#profile">${profile.photo ? `<img class="mini" src="${esc(profile.photo)}" alt="">` : ""}Javasun Aden</a>` : isUrl(p.reviewerUrl) ? `<a class="rev" href="${esc(p.reviewerUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.reviewer)}</a>` : esc(p.reviewer);
+  const info = [["Director", esc(p.director)], ["Studio", esc(p.studio)], ["Format", { movie: "Movie", series: "Series" }[p.format] || ""], ["Released", mon(p.release)], ["Reviewed on", day(p.reviewed)], ["Reviewed by", who]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join("");
   $("#content").innerHTML = (rv ? full(p, "poster") : p.poster ? full(p, "cover") : "") + `<h1>${esc(p.title)}</h1>` +
     (rv ? `<p><span class="score">${esc(p.score)}/10</span></p><dl class="info">${info}</dl><p><button class="ghost trBtn" translate="no">${on ? "Show original" : "Translate to English"}</button></p>` : `<p class="muted">${kind(p)} · ${when(p)}</p>`) +
     `<div class="body">${clean(p.body)}</div>`;
@@ -112,11 +129,15 @@ function route() {
     $("#comments").innerHTML = snap.docs.map(d => {
       const c = d.data();
       const del = user && (user.uid === c.uid || user.uid === ADMIN_UID) ? `<button class="link" data-del="${d.id}">Delete</button>` : "";
-      return `<div class="comment"><strong>${esc(c.name)}</strong><p>${esc(c.text)}</p>${del}</div>`;
+      return `<div class="comment" id="c-${d.id}"><strong>${esc(c.name)}</strong><p>${esc(c.text)}</p>${del}</div>`;
     }).join("") || `<p class="muted">No comments yet. Be the first.</p>`;
+    const cid = location.hash.split("/")[2];
+    if (cid && seen !== id + cid) { const el = document.getElementById("c-" + cid); if (el) { seen = id + cid; el.classList.add("hl"); el.scrollIntoView({ block: "center" }); } }
   });
 }
 $("#search").oninput = list;
+["#fm", "#fy", "#fs"].forEach(s => $(s).onchange = list);
+$("#fr").onclick = () => { ["#fm", "#fy", "#fs"].forEach(s => $(s).value = ""); list(); };
 onhashchange = route;
 $("#outBtn").onclick = () => A.signOut(auth);
 
@@ -148,7 +169,7 @@ $("#subForm").onsubmit = async e => {
     $("#subMsg").textContent = "You're subscribed. Thank you!"; e.target.reset();
   } catch { $("#subMsg").textContent = "This email is already subscribed, or something went wrong."; }
 };
-list();
+fillFilters(); list();
 if (ready) {
   A.onAuthStateChanged(auth, u => {
     user = u;
@@ -159,9 +180,9 @@ if (ready) {
     route();
   });
   F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
-    posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, _t: txt(x.body) }; }); loaded = true; list(); route();
+    posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, _t: txt(x.body) }; }); loaded = true; fillFilters(); list(); route();
   });
-  F.onSnapshot(F.doc(db, "profile", "main"), s => { profile = s.data() || {}; if (location.hash === "#profile") showProfile(); });
+  F.onSnapshot(F.doc(db, "profile", "main"), s => { profile = s.data() || {}; if (location.hash === "#profile") showProfile(); else if (hashId()) route(); });
 }
 </script>
 </body>
