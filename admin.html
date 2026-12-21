@@ -17,6 +17,7 @@
     <button data-v="dash">Dashboard</button>
     <button data-v="review">Film review</button>
     <button data-v="story">Articles &amp; news</button>
+    <button data-v="comments">Comments</button>
     <button data-v="profile">Profile</button>
     <button data-v="subs">Subscribers</button>
     <hr><a href="index.html">← View website</a><button id="out">Sign out</button>
@@ -38,6 +39,8 @@
         <div class="rv stack">
           <div class="two"><input name="director" placeholder="Director"><input name="studio" placeholder="Production studio"></div>
           <div class="two"><label>Release month<input name="release" type="month"></label><label>Reviewed on<input name="reviewed" type="date"></label></div>
+          <div class="two"><label>Format<select name="format"><option value="movie">Movie</option><option value="series">Series</option></select></label><label>Reviewed by<select name="rtype"><option value="me">Javasun Aden (me)</option><option value="other">Someone else</option></select></label></div>
+          <div class="two" id="other" hidden><input name="reviewer" placeholder="Reviewer name"><input name="reviewerUrl" type="url" placeholder="Link (optional): Instagram, website…"></div>
           <input name="score" type="number" min="0" max="10" step="0.1" placeholder="Score (0–10)">
         </div>
         <div class="tb"></div>
@@ -54,12 +57,14 @@
         <input name="name" placeholder="Name" required>
         <input name="tagline" placeholder="Short tagline">
         <input name="photo" type="url" placeholder="Photo URL">
-        <input name="threads" placeholder="Threads username or link, e.g. @javasun">
+        <input name="threads" placeholder="Threads username or link (leave empty to hide the button)">
+        <input name="instagram" placeholder="Instagram username or link (leave empty to hide the button)">
         <div class="tb"></div>
         <div class="ed" id="bio" contenteditable data-ph="About you..."></div>
         <div><button>Save profile</button></div>
       </form>
     </section>
+    <section id="cmts" hidden></section>
     <section id="subs" hidden>
       <h2>Subscribers (<span id="cnt">0</span>)</h2>
       <textarea id="subList" rows="10" readonly aria-label="Subscriber emails" style="margin:14px 0"></textarea>
@@ -73,8 +78,11 @@ const KIND = { review: "Film review", article: "Article", news: "News" };
 const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["img", "Image", "Insert image"], ["clear", "Clear", "Remove formatting"]];
 document.querySelectorAll(".tb").forEach(t => t.innerHTML = BTN.map(b => `<button type="button" data-c="${b[0]}" title="${b[2]}" aria-label="${b[2]}">${b[1]}</button>`).join(""));
 const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
+const cm = {}, listening = new Set();
 let posts = [], view = "dash", editing = null, started = false, img = { poster: "", thumb: "" }, rng = null, edEl = null;
 
+function syncRt() { const o = pf.elements.rtype.value === "other"; $("#other").hidden = !o; pf.elements.reviewer.required = o; }
+pf.elements.rtype.onchange = syncRt;
 const shrink = (file, max, q) => new Promise((ok, no) => {
   const i = new Image();
   i.onload = () => {
@@ -121,9 +129,9 @@ function show(v) {
   view = v; say("");
   document.querySelectorAll(".side button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   const isPost = v === "review" || v === "story";
-  $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs";
+  $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs"; $("#cmts").hidden = v !== "comments";
   if (isPost) {
-    pf.reset(); $("#isearch").value = "";
+    pf.reset(); $("#isearch").value = ""; syncRt();
     pf.querySelector(".rv").hidden = v !== "review"; $("#typeRow").hidden = v !== "story";
     ["director", "release", "score", "reviewed"].forEach(n => pf.elements[n].required = v === "review");
   }
@@ -134,14 +142,21 @@ $("#isearch").oninput = () => render();
 function render() {
   if (view === "dash") {
     const n = t => posts.filter(p => p.type === t).length;
-    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${KIND[t]}s</div>`).join("")}<div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${KIND[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
+    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${KIND[t]}s</div>`).join("")}<div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div><div class="stat"><b>${Object.values(cm).flat().length}</b>Comments</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${KIND[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
+  }
+  if (view === "comments") {
+    const all = Object.entries(cm).flatMap(([pid, a]) => a.map(c => ({ ...c, pid }))).filter(c => posts.some(p => p.id === c.pid)).sort((a, b) => (b.at?.seconds || 0) - (a.at?.seconds || 0));
+    $("#cmts").innerHTML = `<h2>Comments (${all.length})</h2>` + (all.map(c => {
+      const p = posts.find(x => x.id === c.pid);
+      return `<div class="comment"><strong>${esc(c.name)}</strong> <span class="muted">· ${c.at?.toDate().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) || ""}</span><p>${esc(c.text)}</p><p class="muted">On ${KIND[p.type]}: <a class="score" href="index.html#post/${c.pid}/${c.id}" target="_blank" rel="noopener">${esc(p.title)}</a> <button class="link" data-cdel="${c.pid}/${c.id}">Delete</button></p></div>`;
+    }).join("") || `<p class="muted">No comments yet.</p>`);
   }
   if (view === "review" || view === "story") {
     $("#pt").textContent = (editing ? "Edit " : "New ") + (view === "review" ? "film review" : "article or news");
     $("#items").innerHTML = mine().map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><span class="muted">${KIND[p.type]}</span><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing found.</p>`;
   }
 }
-pf.onreset = () => { editing = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); render(); }); };
+pf.onreset = () => { editing = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); syncRt(); render(); }); };
 pf.onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(pf)), body = clean($("#body").innerHTML);
@@ -153,7 +168,7 @@ pf.onsubmit = async e => {
     else if (url) { poster = url; thumb = ""; }
     else if (/^https?:/.test(poster)) { poster = ""; thumb = ""; }
     const d = { type: view === "review" ? "review" : f.type, title: f.title.trim(), poster, thumb, alt: f.alt.trim(), keywords: f.keywords.trim(), body };
-    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), release: f.release, reviewed: f.reviewed, score: +f.score });
+    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", release: f.release, reviewed: f.reviewed, score: +f.score });
     if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
     else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
     pf.reset(); say("Published!");
@@ -163,7 +178,8 @@ $("#items").onclick = e => {
   const { edit, del } = e.target.dataset;
   if (edit) {
     const p = posts.find(x => x.id === edit); pf.reset(); editing = edit;
-    for (const k of ["title", "alt", "keywords", "director", "studio", "release", "reviewed", "score"]) pf.elements[k].value = p[k] ?? "";
+    for (const k of ["title", "alt", "keywords", "director", "studio", "release", "reviewed", "score", "reviewer", "reviewerUrl"]) pf.elements[k].value = p[k] ?? "";
+    pf.elements.format.value = p.format || "movie"; pf.elements.rtype.value = p.reviewer ? "other" : "me"; syncRt();
     if (view === "story") pf.elements.type.value = p.type;
     img = { poster: p.poster || "", thumb: p.thumb || "" }; pf.elements.posterUrl.value = /^https?:/.test(p.poster) ? p.poster : "";
     const pv = $("#pv"); pv.hidden = !(p.thumb || /^http/.test(p.poster)); pv.src = p.thumb || p.poster || "";
@@ -174,10 +190,15 @@ $("#items").onclick = e => {
     else F.deleteDoc(F.doc(db, "posts", del));
   }
 };
+$("#cmts").onclick = e => {
+  const d = e.target.dataset.cdel; if (!d) return;
+  if (e.target.textContent === "Delete") e.target.textContent = "Click again to delete";
+  else { const [pid, cid] = d.split("/"); F.deleteDoc(F.doc(db, "posts", pid, "comments", cid)); }
+};
 $("#prf").onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
-  try { await F.setDoc(F.doc(db, "profile", "main"), { name: f.name.trim(), tagline: f.tagline.trim(), photo: f.photo.trim(), threads: f.threads.trim(), bio: clean($("#bio").innerHTML) }); say("Profile saved."); }
+  try { await F.setDoc(F.doc(db, "profile", "main"), { name: f.name.trim(), tagline: f.tagline.trim(), photo: f.photo.trim(), threads: f.threads.trim(), instagram: f.instagram.trim(), bio: clean($("#bio").innerHTML) }); say("Profile saved."); }
   catch (x) { say(msg(x.code)); }
 };
 $("#copy").onclick = () => navigator.clipboard.writeText($("#subList").value).then(() => say("Emails copied."));
@@ -185,11 +206,15 @@ document.querySelector(".side").onclick = e => { if (e.target.dataset.v) show(e.
 $("#out").onclick = () => A.signOut(auth);
 
 function start() {
-  F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => { posts = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); });
+  F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
+    posts = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    posts.forEach(p => { if (!listening.has(p.id)) { listening.add(p.id); F.onSnapshot(F.collection(db, "posts", p.id, "comments"), c => { cm[p.id] = c.docs.map(d => ({ id: d.id, ...d.data() })); render(); }); } });
+    render();
+  });
   F.onSnapshot(F.collection(db, "subscribers"), s => { $("#cnt").textContent = s.size; $("#subList").value = s.docs.map(d => d.id).join("\n"); render(); });
   F.getDoc(F.doc(db, "profile", "main")).then(s => {
     const p = s.data() || {}, f = $("#prf").elements;
-    f.name.value = p.name || ""; f.tagline.value = p.tagline || ""; f.photo.value = p.photo || ""; f.threads.value = p.threads || "";
+    f.name.value = p.name || ""; f.tagline.value = p.tagline || ""; f.photo.value = p.photo || ""; f.threads.value = p.threads || ""; f.instagram.value = p.instagram || "";
     $("#bio").innerHTML = clean(p.bio); hydrate($("#bio"));
   });
   show("dash");
