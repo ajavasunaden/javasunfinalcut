@@ -29,8 +29,19 @@
     </header>
     <div class="wrap">
       <div id="browse">
-      <h2 class="sec" id="reviews">Latest reviews</h2>
-      <div class="filters"><select id="fm" aria-label="Month reviewed"></select><select id="fy" aria-label="Year reviewed"></select><select id="fs" aria-label="Studio"></select><button id="fr" class="ghost" hidden>Reset</button></div>
+      <div class="fhead">
+        <h2 class="sec" id="reviews">Latest reviews</h2>
+        <div class="fwrap">
+          <button id="fbtn" class="ghost fbtn" aria-label="Filter reviews" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><i id="fdot" hidden></i></button>
+          <div id="fpanel" class="fpanel stack" hidden>
+            <select id="fm" aria-label="Month reviewed"></select>
+            <select id="fy" aria-label="Year reviewed"></select>
+            <select id="ff" aria-label="Format"><option value="">Movies &amp; series</option><option value="movie">Movie</option><option value="series">Series</option></select>
+            <input id="fs" type="search" placeholder="Studio, e.g. Marvel or Sony" aria-label="Studio">
+            <button id="fr" class="ghost">Reset</button>
+          </div>
+        </div>
+      </div>
             <div id="rv" class="grid films"></div>
       <h2 class="sec" id="news">News &amp; articles</h2>
       <div id="nw" class="grid"></div>
@@ -75,14 +86,12 @@ const kind = p => p.type === "news" ? "News" : "Article";
 const hashId = () => location.hash.startsWith("#post/") ? location.hash.slice(6).split("/")[0] : "";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function fillFilters() {
-  const keep = [$("#fm").value, $("#fy").value, $("#fs").value], rv = posts.filter(p => p.type === "review");
+  const keep = [$("#fm").value, $("#fy").value], rv = posts.filter(p => p.type === "review");
   const years = [...new Set(rv.map(p => (p.reviewed || "").slice(0, 4)).filter(Boolean))].sort().reverse();
-  const studios = [...new Set(rv.map(p => p.studio).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   $("#fm").innerHTML = opt("", "All months") + MONTHS.map((m, i) => opt(String(i + 1).padStart(2, "0"), m)).join("");
   $("#fy").innerHTML = opt("", "All years") + years.map(y => opt(y, y)).join("");
-  $("#fs").innerHTML = opt("", "All studios") + studios.map(s => opt(s, s)).join("");
-  $("#fm").value = keep[0]; $("#fy").value = keep[1]; $("#fs").value = keep[2];
+  $("#fm").value = keep[0]; $("#fy").value = keep[1];
 }
 const card = p => p.type === "review"
   ? `<a class="card" href="#post/${p.id}">${thumb(p, "poster")}<h3>${esc(p.title)}</h3><span class="score">${esc(p.score)}/10</span> <span class="muted">${mon(p.release)}</span></a>`
@@ -95,9 +104,9 @@ function list() {
   const rank = ps => ps.map(p => ({ p, t: Math.max(...words.map(w => tier(p, w))) })).filter(x => x.t < 9).sort((a, b) => a.t - b.t).map(x => x.p);
   let rv = posts.filter(p => p.type === "review").sort((a, b) => (b.release || "").localeCompare(a.release || ""));
   let nw = posts.filter(p => p.type !== "review");
-  const [fm, fy, fs] = [$("#fm").value, $("#fy").value, $("#fs").value];
-  $("#fr").hidden = !(fm || fy || fs);
-  rv = rv.filter(p => (!fm || (p.reviewed || "").slice(5, 7) === fm) && (!fy || (p.reviewed || "").slice(0, 4) === fy) && (!fs || p.studio === fs));
+  const [fm, fy, ff, fs] = [$("#fm").value, $("#fy").value, $("#ff").value, lc($("#fs").value.trim())];
+  $("#fdot").hidden = !(fm || fy || ff || fs);
+  rv = rv.filter(p => (!fm || (p.reviewed || "").slice(5, 7) === fm) && (!fy || (p.reviewed || "").slice(0, 4) === fy) && (!ff || p.format === ff) && (!fs || lc(p.studio).includes(fs)));
   if (raw) { rv = rank(rv); nw = rank(nw); }
   $("#rv").innerHTML = rv.map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
   $("#nw").innerHTML = nw.map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
@@ -136,8 +145,12 @@ function route() {
   });
 }
 $("#search").oninput = list;
-["#fm", "#fy", "#fs"].forEach(s => $(s).onchange = list);
-$("#fr").onclick = () => { ["#fm", "#fy", "#fs"].forEach(s => $(s).value = ""); list(); };
+["#fm", "#fy", "#ff"].forEach(s => $(s).onchange = list);
+$("#fs").oninput = list;
+$("#fbtn").onclick = () => { const o = $("#fpanel").hidden; $("#fpanel").hidden = !o; $("#fbtn").setAttribute("aria-expanded", String(o)); };
+document.addEventListener("click", e => { if (!e.target.closest(".fwrap")) $("#fpanel").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#fpanel").hidden = true; });
+$("#fr").onclick = () => { ["#fm", "#fy", "#ff", "#fs"].forEach(s => $(s).value = ""); list(); };
 onhashchange = route;
 $("#outBtn").onclick = () => A.signOut(auth);
 
