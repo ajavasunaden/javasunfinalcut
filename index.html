@@ -192,8 +192,8 @@ if (ready) {
     $("#commentForm").hidden = !u; $("#signNote").hidden = !!u;
     route();
   });
-  F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
-    posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, _t: txt(x.body) }; }); loaded = true; fillFilters(); list(); route();
+  F.onSnapshot(F.query(F.collection(db, "posts"), F.where("visible", "==", true)), s => {
+    posts = s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, _t: txt(x.body) }; }).sort((a, b) => (b.at?.seconds ?? 1e12) - (a.at?.seconds ?? 1e12)); loaded = true; fillFilters(); list(); route();
   });
   F.onSnapshot(F.doc(db, "profile", "main"), s => { profile = s.data() || {}; if (location.hash === "#profile") showProfile(); else if (hashId()) route(); });
 }
