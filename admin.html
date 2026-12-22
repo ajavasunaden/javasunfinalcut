@@ -167,7 +167,7 @@ pf.onsubmit = async e => {
   const f = Object.fromEntries(new FormData(pf));
   let body = clean($("#body").innerHTML);
   const ra = $("#body").style.textAlign;
-  if (["left", "center", "right", "justify"].includes(ra)) body = `<div class="al-${ra}">${body}</div>`;
+  if (["left", "center", "right", "justify"].includes(ra)) body = `<div style="text-align:${ra}${ra === "justify" ? ";text-align-last:left" : ""}">${body}</div>`;
   if (!$("#body").textContent.trim()) return say("Please write something first.");
   const draft = e.submitter?.value === "draft", old = editing && posts.find(x => x.id === editing);
   const hidden = draft ? false : (old && !old.draft ? !!old.hidden : false);
