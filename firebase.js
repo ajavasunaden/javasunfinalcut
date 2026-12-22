@@ -43,9 +43,9 @@ export function clean(html) {
         return;
       }
       const href = c.tagName === "A" && /^https?:\/\//i.test(c.getAttribute("href") || "") ? c.getAttribute("href") : null;
-      const al = (c.style && c.style.textAlign) || c.getAttribute("align") || "";
+      const al = (c.style && c.style.textAlign) || c.getAttribute("align") || (/\bal-(left|center|right|justify)\b/.exec(c.className) || [])[1] || "";
       [...c.attributes].forEach(a => c.removeAttribute(a.name));
-      if (/^(P|DIV|H2|H3|BLOCKQUOTE|UL|OL|LI)$/.test(c.tagName) && ["left", "center", "right", "justify"].includes(al)) c.className = "al-" + al;
+      if (/^(P|DIV|H2|H3|BLOCKQUOTE|UL|OL|LI)$/.test(c.tagName) && ["left", "center", "right", "justify"].includes(al)) c.setAttribute("style", "text-align:" + al + (al === "justify" ? ";text-align-last:left" : ""));
       if (c.tagName === "A") href ? Object.assign(c, { href, target: "_blank", rel: "noopener noreferrer" }) : c.replaceWith(...c.childNodes);
     });
   })(d);
