@@ -20,6 +20,7 @@
     <button data-v="comments">Comments</button>
     <button data-v="profile">Profile</button>
     <button data-v="subs">Subscribers</button>
+    <p id="diag" style="color:var(--sun);padding:0 14px;font-size:.85rem" role="alert"></p>
     <hr><a href="index.html">← View website</a><button id="out">Sign out</button>
   </aside>
   <main class="panel">
@@ -80,6 +81,7 @@ const isVis = p => !p.draft && !p.hidden;
 const AL = k => `<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" stroke-linecap="round">${{left:[[3,21],[3,15],[3,21],[3,13]],center:[[3,21],[6,18],[3,21],[7,17]],right:[[3,21],[9,21],[3,21],[11,21]],justify:[[3,21],[3,21],[3,21],[3,21]]}[k].map((r, i) => `<line x1="${r[0]}" x2="${r[1]}" y1="${6 + i * 4}" y2="${6 + i * 4}"/>`).join("")}</svg>`;
 const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["aleft", AL("left"), "Align left"], ["acenter", AL("center"), "Align center"], ["aright", AL("right"), "Align right"], ["ajustify", AL("justify"), "Justify (last line stays left)"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["img", "Image", "Insert image"], ["clear", "Clear", "Remove formatting"]];
 document.querySelectorAll(".tb").forEach(t => t.innerHTML = BTN.map(b => `<button type="button" data-c="${b[0]}" title="${b[2]}" aria-label="${b[2]}">${b[1]}</button>`).join(""));
+$("#diag").textContent = clean('<div style="text-align:center">x</div>').includes("al-center") ? "" : "Warning: firebase.js is outdated. Text alignment will NOT be saved. Upload the newest firebase.js, then press Ctrl+F5.";
 const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
 const cm = {}, listening = new Set();
 let posts = [], view = "dash", editing = null, started = false, img = { poster: "", thumb: "" }, rng = null, edEl = null;
@@ -162,7 +164,10 @@ function render() {
 pf.onreset = () => { editing = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); syncRt(); render(); }); };
 pf.onsubmit = async e => {
   e.preventDefault();
-  const f = Object.fromEntries(new FormData(pf)), body = clean($("#body").innerHTML);
+  const f = Object.fromEntries(new FormData(pf));
+  let body = clean($("#body").innerHTML);
+  const ra = $("#body").style.textAlign;
+  if (["left", "center", "right", "justify"].includes(ra)) body = `<div class="al-${ra}">${body}</div>`;
   if (!$("#body").textContent.trim()) return say("Please write something first.");
   const draft = e.submitter?.value === "draft", old = editing && posts.find(x => x.id === editing);
   const hidden = draft ? false : (old && !old.draft ? !!old.hidden : false);
