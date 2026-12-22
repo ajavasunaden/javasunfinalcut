@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function admin() { return request.auth != null && request.auth.uid == 'Vh52aXf8YNdiixXBYUmGEAPOC3x2'; }
     match /posts/{id} {
-      allow read: if true;
+      allow read: if admin() || resource.data.visible == true;
       allow write: if admin();
       match /comments/{c} {
         allow read: if true;
