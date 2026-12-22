@@ -1,13 +1,5 @@
-// 1) Paste your config from Firebase Console > Project settings > Your apps (Web)
-const firebaseConfig = {
-  apiKey: "AIzaSyCOZ7CPj2h9efpt1yqRtVtPEs9QM87H1vk",
-  authDomain: "javasun-final-cut.firebaseapp.com",
-  projectId: "javasun-final-cut",
-  appId: "1:55870902153:web:8960036e7ece1aa8381b58"
-};
-// 2) Your UID (Authentication > Users). Must match firestore.rules
-export const ADMIN_UID = "Vh52aXf8YNdiixXBYUmGEAPOC3x2";
-
+import { firebaseConfig, ADMIN_UID } from "./config.js";
+export { ADMIN_UID };
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import * as A from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -51,7 +43,9 @@ export function clean(html) {
         return;
       }
       const href = c.tagName === "A" && /^https?:\/\//i.test(c.getAttribute("href") || "") ? c.getAttribute("href") : null;
+      const al = (c.style && c.style.textAlign) || c.getAttribute("align") || "";
       [...c.attributes].forEach(a => c.removeAttribute(a.name));
+      if (/^(P|DIV|H2|H3|BLOCKQUOTE|UL|OL|LI)$/.test(c.tagName) && ["left", "center", "right", "justify"].includes(al)) c.className = "al-" + al;
       if (c.tagName === "A") href ? Object.assign(c, { href, target: "_blank", rel: "noopener noreferrer" }) : c.replaceWith(...c.childNodes);
     });
   })(d);
