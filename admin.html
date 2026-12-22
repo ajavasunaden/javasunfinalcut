@@ -45,7 +45,7 @@
         </div>
         <div class="tb"></div>
         <div class="ed" id="body" contenteditable data-ph="Write here..."></div>
-        <div class="row"><button>Publish</button><button type="reset" class="ghost">Clear</button></div>
+        <div class="row"><button value="publish">Publish</button><button value="draft" class="dark">Save as draft</button><button type="reset" class="ghost">Clear</button></div>
       </form>
       <h2 style="margin-top:44px">Published</h2>
       <input id="isearch" type="search" placeholder="Search by title, keyword or director" aria-label="Search published items" style="margin-bottom:10px">
@@ -75,6 +75,8 @@
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate } from "./firebase.js";
 const KIND = { review: "Film review", article: "Article", news: "News" };
+const OPEN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>', SLASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/></svg>';
+const isVis = p => !p.draft && !p.hidden;
 const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["img", "Image", "Insert image"], ["clear", "Clear", "Remove formatting"]];
 document.querySelectorAll(".tb").forEach(t => t.innerHTML = BTN.map(b => `<button type="button" data-c="${b[0]}" title="${b[2]}" aria-label="${b[2]}">${b[1]}</button>`).join(""));
 const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
@@ -142,7 +144,7 @@ $("#isearch").oninput = () => render();
 function render() {
   if (view === "dash") {
     const n = t => posts.filter(p => p.type === t).length;
-    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${KIND[t]}s</div>`).join("")}<div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div><div class="stat"><b>${Object.values(cm).flat().length}</b>Comments</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${KIND[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
+    $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${KIND[t]}s</div>`).join("")}<div class="stat"><b>${posts.filter(p => p.draft).length}</b>Drafts</div><div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div><div class="stat"><b>${Object.values(cm).flat().length}</b>Comments</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${KIND[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
   }
   if (view === "comments") {
     const all = Object.entries(cm).flatMap(([pid, a]) => a.map(c => ({ ...c, pid }))).filter(c => posts.some(p => p.id === c.pid)).sort((a, b) => (b.at?.seconds || 0) - (a.at?.seconds || 0));
@@ -153,7 +155,7 @@ function render() {
   }
   if (view === "review" || view === "story") {
     $("#pt").textContent = (editing ? "Edit " : "New ") + (view === "review" ? "film review" : "article or news");
-    $("#items").innerHTML = mine().map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><span class="muted">${KIND[p.type]}</span><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing found.</p>`;
+    $("#items").innerHTML = mine().map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><span class="muted">${KIND[p.type]}</span>${p.draft ? `<span class="tag">Draft</span>` : p.hidden ? `<span class="tag">Hidden</span>` : ""}<button class="eye" data-eye="${p.id}" title="${isVis(p) ? "Visible. Click to hide" : "Not visible. Click to show"}" aria-label="${isVis(p) ? "Hide" : "Show"}">${isVis(p) ? OPEN : SLASH}</button><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing found.</p>`;
   }
 }
 pf.onreset = () => { editing = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); syncRt(); render(); }); };
@@ -161,6 +163,8 @@ pf.onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(pf)), body = clean($("#body").innerHTML);
   if (!$("#body").textContent.trim()) return say("Please write something first.");
+  const draft = e.submitter?.value === "draft", old = editing && posts.find(x => x.id === editing);
+  const hidden = draft ? false : (old && !old.draft ? !!old.hidden : false);
   try {
     let poster = img.poster, thumb = img.thumb || "";
     const url = f.posterUrl.trim();
@@ -168,13 +172,20 @@ pf.onsubmit = async e => {
     else if (url) { poster = url; thumb = ""; }
     else if (/^https?:/.test(poster)) { poster = ""; thumb = ""; }
     const d = { type: view === "review" ? "review" : f.type, title: f.title.trim(), poster, thumb, alt: f.alt.trim(), keywords: f.keywords.trim(), body };
+    Object.assign(d, { draft, hidden, visible: !draft && !hidden });
     if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", release: f.release, reviewed: f.reviewed, score: +f.score });
     if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
     else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
-    pf.reset(); say("Published!");
+    pf.reset(); say(draft ? "Saved as draft." : hidden ? "Saved (still hidden)." : "Published!");
   } catch (x) { say(msg(x.code)); }
 };
 $("#items").onclick = e => {
+  const eye = e.target.closest("[data-eye]");
+  if (eye) {
+    const p = posts.find(x => x.id === eye.dataset.eye);
+    F.updateDoc(F.doc(db, "posts", p.id), isVis(p) ? { hidden: true, visible: false } : { hidden: false, draft: false, visible: true }).catch(x => say(msg(x.code)));
+    return;
+  }
   const { edit, del } = e.target.dataset;
   if (edit) {
     const p = posts.find(x => x.id === edit); pf.reset(); editing = edit;
@@ -208,6 +219,7 @@ $("#out").onclick = () => A.signOut(auth);
 function start() {
   F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
     posts = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    posts.filter(p => p.visible === undefined).forEach(p => F.updateDoc(F.doc(db, "posts", p.id), { visible: isVis(p) }));
     posts.forEach(p => { if (!listening.has(p.id)) { listening.add(p.id); F.onSnapshot(F.collection(db, "posts", p.id, "comments"), c => { cm[p.id] = c.docs.map(d => ({ id: d.id, ...d.data() })); render(); }); } });
     render();
   });
