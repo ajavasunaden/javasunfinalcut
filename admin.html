@@ -74,7 +74,7 @@
   </main>
 </div>
 <script type="module">
-import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate } from "./firebase.js";
+import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate, slugify, slugOf, urlOf } from "./firebase.js";
 const KIND = { review: "Film review", article: "Article", news: "News" };
 const OPEN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>', SLASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/></svg>';
 const isVis = p => !p.draft && !p.hidden;
@@ -153,7 +153,7 @@ function render() {
     const all = Object.entries(cm).flatMap(([pid, a]) => a.map(c => ({ ...c, pid }))).filter(c => posts.some(p => p.id === c.pid)).sort((a, b) => (b.at?.seconds || 0) - (a.at?.seconds || 0));
     $("#cmts").innerHTML = `<h2>Comments (${all.length})</h2>` + (all.map(c => {
       const p = posts.find(x => x.id === c.pid);
-      return `<div class="comment"><strong>${esc(c.name)}</strong> <span class="muted">· ${c.at?.toDate().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) || ""}</span><p>${esc(c.text)}</p><p class="muted">On ${KIND[p.type]}: <a class="score" href="index.html#post/${c.pid}/${c.id}" target="_blank" rel="noopener">${esc(p.title)}</a> <button class="link" data-cdel="${c.pid}/${c.id}">Delete</button></p></div>`;
+      return `<div class="comment"><strong>${esc(c.name)}</strong> <span class="muted">· ${c.at?.toDate().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) || ""}</span><p>${esc(c.text)}</p><p class="muted">On ${KIND[p.type]}: <a class="score" href="${urlOf(p)}?c=${c.id}" target="_blank" rel="noopener">${esc(p.title)}</a> <button class="link" data-cdel="${c.pid}/${c.id}">Delete</button></p></div>`;
     }).join("") || `<p class="muted">No comments yet.</p>`);
   }
   if (view === "review" || view === "story") {
@@ -179,6 +179,8 @@ pf.onsubmit = async e => {
     else if (/^https?:/.test(poster)) { poster = ""; thumb = ""; }
     const d = { type: view === "review" ? "review" : f.type, title: f.title.trim(), poster, thumb, alt: f.alt.trim(), keywords: f.keywords.trim(), body };
     Object.assign(d, { draft, hidden, visible: !draft && !hidden });
+    if (old && old.slug) d.slug = old.slug;
+    else { const base = slugify(d.title); let s = base, n = 2; while (posts.some(x => x.id !== editing && x.type === d.type && slugOf(x) === s)) s = base + "-" + n++; d.slug = s; }
     if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", release: f.release, reviewed: f.reviewed, score: +f.score });
     if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
     else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
@@ -225,6 +227,8 @@ $("#out").onclick = () => A.signOut(auth);
 function start() {
   F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
     posts = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    const taken = new Set(posts.filter(p => p.slug).map(p => p.type + "/" + p.slug));
+    posts.filter(p => !p.slug).forEach(p => { const base = slugify(p.title); let s = base, n = 2; while (taken.has(p.type + "/" + s)) s = base + "-" + n++; taken.add(p.type + "/" + s); p.slug = s; F.updateDoc(F.doc(db, "posts", p.id), { slug: s }); });
     posts.filter(p => p.visible === undefined).forEach(p => F.updateDoc(F.doc(db, "posts", p.id), { visible: isVis(p) }));
     posts.forEach(p => { if (!listening.has(p.id)) { listening.add(p.id); F.onSnapshot(F.collection(db, "posts", p.id, "comments"), c => { cm[p.id] = c.docs.map(d => ({ id: d.id, ...d.data() })); render(); }); } });
     render();
