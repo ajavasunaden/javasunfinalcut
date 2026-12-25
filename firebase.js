@@ -54,3 +54,6 @@ export function clean(html) {
 export const hydrate = root => root.querySelectorAll("img[data-i]").forEach(async im => {
   try { im.src = (await F.getDoc(F.doc(db, "images", im.dataset.i))).data().data; } catch {}
 });
+export const slugify = t => String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "post";
+export const slugOf = p => p.slug || slugify(p.title);
+export const urlOf = p => `/${p.type}/${slugOf(p)}`;
