@@ -102,6 +102,6 @@ select:hover{border-color:var(--lite)}select:focus{border-color:var(--red);box-s
 .al-justify,.ed [style*="justify"]{text-align:justify;text-align-last:left}
 
 #tv{width:min(860px,94vw);padding:16px}.vid{aspect-ratio:16/9;background:#000;border-radius:14px}.vid iframe{width:100%;height:100%;border:0;border-radius:14px}
-.tmdb{margin-top:48px;font-size:.85rem;max-width:620px}.tmdb a{text-decoration:underline}
+.tmdb{margin-top:48px;display:flex;align-items:center;gap:14px;color:var(--lite);font-size:.9rem}.tmdb a{text-decoration:underline}.tmdb img{height:14px;width:auto;flex:none;filter:brightness(0)}#aboutBox .tmdb p{margin:0}.tmdb .sm{font-size:.72rem;margin-top:2px}
 .tres{display:grid;gap:6px}.tres button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:#fff;color:var(--slate);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
 .tres button:hover{border-color:var(--red)}.tres img,.noimg{width:36px;height:54px;border-radius:6px;object-fit:cover;background:var(--soft);flex:none}
