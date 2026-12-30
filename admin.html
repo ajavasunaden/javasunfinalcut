@@ -78,6 +78,13 @@
     </section>
   </main>
 </div>
+<dialog id="stills">
+  <h3 style="margin-bottom:12px">Film stills (TMDB)</h3>
+  <div class="two"><input id="sq" type="search" placeholder="Search a film or series…" aria-label="Search TMDB"><select id="st" aria-label="Type"><option value="movie">Movie</option><option value="tv">Series</option></select></div>
+  <div id="sres" class="tres" style="margin-top:10px"></div>
+  <div id="sgrid" class="sgrid"></div>
+  <div style="margin-top:14px"><button id="sx" type="button" class="ghost">Close</button></div>
+</dialog>
 <script type="module">
 import * as C from "./config.js";
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate, slugify, slugOf, urlOf } from "./firebase.js";
@@ -85,7 +92,7 @@ const KIND = { review: "Film review", article: "Article", news: "News" };
 const OPEN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>', SLASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/></svg>';
 const isVis = p => !p.draft && !p.hidden;
 const AL = k => `<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" stroke-linecap="round">${{left:[[3,21],[3,15],[3,21],[3,13]],center:[[3,21],[6,18],[3,21],[7,17]],right:[[3,21],[9,21],[3,21],[11,21]],justify:[[3,21],[3,21],[3,21],[3,21]]}[k].map((r, i) => `<line x1="${r[0]}" x2="${r[1]}" y1="${6 + i * 4}" y2="${6 + i * 4}"/>`).join("")}</svg>`;
-const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["aleft", AL("left"), "Align left"], ["acenter", AL("center"), "Align center"], ["aright", AL("right"), "Align right"], ["ajustify", AL("justify"), "Justify (last line stays left)"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["img", "Image", "Insert image"], ["clear", "Clear", "Remove formatting"]];
+const BTN = [["bold", "<b>B</b>", "Bold"], ["italic", "<i>I</i>", "Italic"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"], ["aleft", AL("left"), "Align left"], ["acenter", AL("center"), "Align center"], ["aright", AL("right"), "Align right"], ["ajustify", AL("justify"), "Justify (last line stays left)"], ["h2", "Heading", "Heading"], ["p", "Text", "Normal text"], ["quote", "Quote", "Quote"], ["ul", "• List", "Bullet list"], ["ol", "1. List", "Numbered list"], ["link", "Link", "Add link"], ["img", "Image", "Insert image"], ["still", "Film still", "Insert a film still from TMDB"], ["clear", "Clear", "Remove formatting"]];
 document.querySelectorAll(".tb").forEach(t => t.innerHTML = BTN.map(b => `<button type="button" data-c="${b[0]}" title="${b[2]}" aria-label="${b[2]}">${b[1]}</button>`).join(""));
 $("#diag").textContent = clean('<div style="text-align:center">x</div>').includes("text-align:center") ? "" : "Warning: firebase.js is outdated. Text alignment will NOT be saved. Upload the newest firebase.js, then press Ctrl+F5.";
 const pf = $("#pf"), say = t => $("#note").textContent = t, today = () => new Date().toISOString().slice(0, 10);
@@ -111,6 +118,7 @@ document.addEventListener("click", e => {
   const x = (a, v) => document.execCommand(a, false, v);
   ({ bold: () => x("bold"), italic: () => x("italic"), underline: () => x("underline"), strike: () => x("strikeThrough"), h2: () => x("formatBlock", "H2"), p: () => x("formatBlock", "P"), quote: () => x("formatBlock", "BLOCKQUOTE"), ul: () => x("insertUnorderedList"), ol: () => x("insertOrderedList"), clear: () => x("removeFormat"), aleft: () => x("justifyLeft"), acenter: () => x("justifyCenter"), aright: () => x("justifyRight"), ajustify: () => x("justifyFull"),
     link: () => { const u = prompt("Paste the link (https://...)"); if (u) x("createLink", u); },
+    still: () => { edEl = b.closest(".tb").nextElementSibling; const s = getSelection(); rng = s.rangeCount && edEl.contains(s.anchorNode) ? s.getRangeAt(0) : null; openStills(); },
     img: () => { edEl = b.closest(".tb").nextElementSibling; const s = getSelection(); rng = s.rangeCount && edEl.contains(s.anchorNode) ? s.getRangeAt(0) : null; $("#inl").click(); }
   })[b.dataset.c]();
 });
@@ -136,6 +144,7 @@ $("#pfile").onchange = async e => {
   } catch { say("That file could not be read as an image."); }
 };
 
+let tmdbRef = null, stillRef = null, stillFor = "", sTimer;
 const TM = "https://api.themoviedb.org/3", IMG = "https://image.tmdb.org/t/p/";
 const tm = async (path, q = {}) => {
   if (!C.TMDB_KEY || C.TMDB_KEY.startsWith("PASTE")) throw new Error("nokey");
@@ -160,7 +169,8 @@ $("#tr").onclick = async e => {
   const b = e.target.closest("[data-t]"); if (!b) return;
   say("Loading from TMDB…");
   try {
-    const kind = $("#tt").value, d = await tm(`/${kind}/${b.dataset.t}`, { append_to_response: "credits,videos", include_video_language: "en,id,null" });
+    const kind = $("#tt").value; tmdbRef = { id: b.dataset.t, kind };
+    const d = await tm(`/${kind}/${b.dataset.t}`, { append_to_response: "credits,videos", include_video_language: "en,id,null" });
     const f = pf.elements, crew = (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name);
     const creators = (d.created_by || []).map(x => x.name);
     if (!f.title.value.trim()) f.title.value = d.title || d.name;
@@ -179,6 +189,38 @@ $("#tr").onclick = async e => {
     say("Filled from TMDB. Please check the release date (Indonesia)." + (v ? "" : " No trailer was found; you can paste a YouTube link."));
   } catch (x) { tmErr(x); }
 };
+const resBtn = r => `<button type="button" data-t="${r.id}" data-n="${esc(r.title || r.name)}">${r.poster_path ? `<img src="${IMG}w92${r.poster_path}" alt="">` : `<span class="noimg"></span>`}<span><strong>${esc(r.title || r.name)}</strong><br><small>${(r.release_date || r.first_air_date || "").slice(0, 4)}</small></span></button>`;
+async function loadStills(kind, id, name) {
+  stillRef = { id, kind }; stillFor = name || ""; $("#sres").innerHTML = "";
+  $("#sgrid").innerHTML = `<p class="muted">Loading…</p>`;
+  try {
+    const d = await tm(`/${kind}/${id}/images`, { include_image_language: "null,en" });
+    $("#sgrid").innerHTML = (d.backdrops || []).slice(0, 30).map(b => `<button type="button" data-p="${esc(b.file_path)}"><img src="${IMG}w300${esc(b.file_path)}" alt="" loading="lazy"></button>`).join("") || `<p class="muted">No stills found for this title.</p>`;
+  } catch (x) { $("#sgrid").innerHTML = ""; tmErr(x); }
+}
+function openStills() {
+  $("#sgrid").innerHTML = ""; $("#sres").innerHTML = ""; $("#sq").value = "";
+  $("#stills").showModal();
+  const r = view === "review" && tmdbRef ? tmdbRef : stillRef;
+  if (r) loadStills(r.kind, r.id, view === "review" ? pf.elements.title.value : stillFor);
+}
+$("#sq").oninput = () => {
+  clearTimeout(sTimer);
+  sTimer = setTimeout(async () => {
+    const q = $("#sq").value.trim(); if (q.length < 2) return;
+    try { const d = await tm("/search/" + $("#st").value, { query: q, include_adult: "false" }); $("#sres").innerHTML = d.results.slice(0, 5).map(resBtn).join("") || `<p class="muted">No results found.</p>`; $("#sgrid").innerHTML = ""; }
+    catch (x) { tmErr(x); }
+  }, 450);
+};
+$("#sres").onclick = e => { const b = e.target.closest("[data-t]"); if (b) loadStills($("#st").value, b.dataset.t, b.dataset.n); };
+$("#sgrid").onclick = e => {
+  const b = e.target.closest("[data-p]"); if (!b) return;
+  $("#stills").close(); edEl.focus();
+  const s = getSelection(); s.removeAllRanges();
+  if (rng) s.addRange(rng); else { const g = document.createRange(); g.selectNodeContents(edEl); g.collapse(false); s.addRange(g); }
+  document.execCommand("insertHTML", false, `<img src="${IMG}w780${b.dataset.p}" alt="${esc("Still from " + (stillFor || "the film"))}">`);
+};
+$("#sx").onclick = () => $("#stills").close();
 function show(v) {
   view = v; say("");
   document.querySelectorAll(".side button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
@@ -210,7 +252,7 @@ function render() {
     $("#items").innerHTML = mine().map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><span class="muted">${KIND[p.type]}</span>${p.draft ? `<span class="tag">Draft</span>` : p.hidden ? `<span class="tag">Hidden</span>` : ""}<button class="eye" data-eye="${p.id}" title="${isVis(p) ? "Visible. Click to hide" : "Not visible. Click to show"}" aria-label="${isVis(p) ? "Hide" : "Show"}">${isVis(p) ? OPEN : SLASH}</button><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing found.</p>`;
   }
 }
-pf.onreset = () => { editing = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); syncRt(); render(); }); };
+pf.onreset = () => { editing = null; tmdbRef = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); syncRt(); render(); }); };
 pf.onsubmit = async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(pf));
@@ -230,7 +272,7 @@ pf.onsubmit = async e => {
     Object.assign(d, { draft, hidden, visible: !draft && !hidden });
     if (old && old.slug) d.slug = old.slug;
     else { const base = slugify(d.title); let s = base, n = 2; while (posts.some(x => x.id !== editing && x.type === d.type && slugOf(x) === s)) s = base + "-" + n++; d.slug = s; }
-    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", trailer: f.trailer.trim(), release: f.release, reviewed: f.reviewed, score: +f.score });
+    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", trailer: f.trailer.trim(), tmdbId: tmdbRef?.id || "", tmdbKind: tmdbRef?.kind || "", release: f.release, reviewed: f.reviewed, score: +f.score });
     if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
     else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
     pf.reset(); say(draft ? "Saved as draft." : hidden ? "Saved (still hidden)." : "Published!");
@@ -248,6 +290,7 @@ $("#items").onclick = e => {
     const p = posts.find(x => x.id === edit); pf.reset(); editing = edit;
     for (const k of ["title", "alt", "keywords", "director", "studio", "release", "reviewed", "score", "reviewer", "reviewerUrl", "trailer"]) pf.elements[k].value = p[k] ?? "";
     if (/^\d{4}-\d\d$/.test(p.release || "")) pf.elements.release.value = p.release + "-01";
+    tmdbRef = p.tmdbId ? { id: p.tmdbId, kind: p.tmdbKind } : null;
     pf.elements.format.value = p.format || "movie"; pf.elements.rtype.value = p.reviewer ? "other" : "me"; syncRt();
     if (view === "story") pf.elements.type.value = p.type;
     img = { poster: p.poster || "", thumb: p.thumb || "" }; pf.elements.posterUrl.value = /^https?:/.test(p.poster) ? p.poster : "";
