@@ -31,6 +31,10 @@
       <form id="pf" class="stack">
         <h2 id="pt"></h2>
         <label id="typeRow">Category<select name="type"><option value="article">Article</option><option value="news">News</option></select></label>
+        <div id="tm" class="stack" hidden>
+          <div class="two"><label>Find on TMDB<input id="tq" type="search" placeholder="Type a film or series title…" autocomplete="off"></label><label>Type<select id="tt"><option value="movie">Movie</option><option value="tv">Series</option></select></label></div>
+          <div id="tr" class="tres" hidden></div>
+        </div>
         <input name="title" placeholder="Title" required>
         <label>Poster / cover image<input id="pfile" type="file" accept="image/*"></label>
         <input name="posterUrl" type="url" placeholder="…or paste an image link (https://...)">
@@ -39,9 +43,10 @@
         <input name="keywords" placeholder="Keywords for search, separated by commas">
         <div class="rv stack">
           <div class="two"><input name="director" placeholder="Director"><input name="studio" placeholder="Production studio(s), separated by commas"></div>
-          <div class="two"><label>Release month<input name="release" type="month"></label><label>Reviewed on<input name="reviewed" type="date"></label></div>
+          <div class="two"><label>Release date (Indonesia)<input name="release" type="date"></label><label>Reviewed on<input name="reviewed" type="date"></label></div>
           <div class="two"><label>Format<select name="format"><option value="movie">Movie</option><option value="series">Series</option></select></label><label>Reviewed by<select name="rtype"><option value="me">Javasun Aden (me)</option><option value="other">Someone else</option></select></label></div>
           <div class="two" id="other" hidden><input name="reviewer" placeholder="Reviewer name"><input name="reviewerUrl" type="url" placeholder="Link (optional): Instagram, website…"></div>
+          <input name="trailer" type="url" placeholder="Trailer link (YouTube), filled from TMDB when available">
           <input name="score" type="number" min="0" max="10" step="0.1" placeholder="Score (0–10)">
         </div>
         <div class="tb"></div>
@@ -74,6 +79,7 @@
   </main>
 </div>
 <script type="module">
+import * as C from "./config.js";
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate, slugify, slugOf, urlOf } from "./firebase.js";
 const KIND = { review: "Film review", article: "Article", news: "News" };
 const OPEN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>', SLASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/></svg>';
@@ -130,6 +136,49 @@ $("#pfile").onchange = async e => {
   } catch { say("That file could not be read as an image."); }
 };
 
+const TM = "https://api.themoviedb.org/3", IMG = "https://image.tmdb.org/t/p/";
+const tm = async (path, q = {}) => {
+  if (!C.TMDB_KEY || C.TMDB_KEY.startsWith("PASTE")) throw new Error("nokey");
+  const r = await fetch(`${TM}${path}?` + new URLSearchParams({ api_key: C.TMDB_KEY, language: "en-US", ...q }));
+  if (!r.ok) throw new Error("http");
+  return r.json();
+};
+const tmErr = x => say(x.message === "nokey" ? "Add your TMDB key to config.js first (TMDB_KEY)." : "Could not reach TMDB. Please check your API key and internet connection.");
+let tmTimer;
+async function tsearch() {
+  const q = $("#tq").value.trim();
+  if (q.length < 2) { $("#tr").hidden = true; return; }
+  try {
+    const d = await tm("/search/" + $("#tt").value, { query: q, include_adult: "false" });
+    $("#tr").innerHTML = d.results.slice(0, 6).map(r => `<button type="button" data-t="${r.id}">${r.poster_path ? `<img src="${IMG}w92${r.poster_path}" alt="">` : `<span class="noimg"></span>`}<span><strong>${esc(r.title || r.name)}</strong><br><small>${(r.release_date || r.first_air_date || "").slice(0, 4)}</small></span></button>`).join("") || `<p class="muted">No results found.</p>`;
+    $("#tr").hidden = false; say("");
+  } catch (x) { tmErr(x); }
+}
+$("#tq").oninput = () => { clearTimeout(tmTimer); tmTimer = setTimeout(tsearch, 450); };
+$("#tt").onchange = tsearch;
+$("#tr").onclick = async e => {
+  const b = e.target.closest("[data-t]"); if (!b) return;
+  say("Loading from TMDB…");
+  try {
+    const kind = $("#tt").value, d = await tm(`/${kind}/${b.dataset.t}`, { append_to_response: "credits,videos", include_video_language: "en,id,null" });
+    const f = pf.elements, crew = (d.credits?.crew || []).filter(x => x.job === "Director").map(x => x.name);
+    const creators = (d.created_by || []).map(x => x.name);
+    if (!f.title.value.trim()) f.title.value = d.title || d.name;
+    f.format.value = kind === "tv" ? "series" : "movie";
+    f.director.value = (kind === "tv" && creators.length ? creators : crew).join(", ");
+    f.studio.value = (d.production_companies || []).map(x => x.name).join(", ");
+    f.release.value = d.release_date || d.first_air_date || "";
+    const vs = (d.videos?.results || []).filter(v => v.site === "YouTube" && v.type === "Trailer"), v = vs.find(x => x.official) || vs[0];
+    f.trailer.value = v ? "https://www.youtube.com/watch?v=" + v.key : "";
+    if (d.poster_path) {
+      img = { poster: "", thumb: "" }; f.posterUrl.value = IMG + "w500" + d.poster_path;
+      $("#pv").src = IMG + "w185" + d.poster_path; $("#pv").hidden = false;
+      if (!f.alt.value.trim()) f.alt.value = "Poster of " + (d.title || d.name);
+    }
+    $("#tr").hidden = true; $("#tq").value = "";
+    say("Filled from TMDB. Please check the release date (Indonesia)." + (v ? "" : " No trailer was found; you can paste a YouTube link."));
+  } catch (x) { tmErr(x); }
+};
 function show(v) {
   view = v; say("");
   document.querySelectorAll(".side button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
@@ -137,7 +186,7 @@ function show(v) {
   $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs"; $("#cmts").hidden = v !== "comments";
   if (isPost) {
     pf.reset(); $("#isearch").value = ""; syncRt();
-    pf.querySelector(".rv").hidden = v !== "review"; $("#typeRow").hidden = v !== "story";
+    pf.querySelector(".rv").hidden = v !== "review"; $("#tm").hidden = v !== "review"; $("#tr").hidden = true; $("#typeRow").hidden = v !== "story";
     ["director", "release", "score", "reviewed"].forEach(n => pf.elements[n].required = v === "review");
   }
   render();
@@ -175,13 +224,13 @@ pf.onsubmit = async e => {
     let poster = img.poster, thumb = img.thumb || "";
     const url = f.posterUrl.trim();
     if (img.pend) { say("Uploading image…"); poster = (await F.addDoc(F.collection(db, "images"), { data: img.pend, alt: f.alt, at: F.serverTimestamp() })).id; }
-    else if (url) { poster = url; thumb = ""; }
+    else if (url) { poster = url; thumb = url.includes("image.tmdb.org/t/p/w500/") ? url.replace("/w500/", "/w185/") : ""; }
     else if (/^https?:/.test(poster)) { poster = ""; thumb = ""; }
     const d = { type: view === "review" ? "review" : f.type, title: f.title.trim(), poster, thumb, alt: f.alt.trim(), keywords: f.keywords.trim(), body };
     Object.assign(d, { draft, hidden, visible: !draft && !hidden });
     if (old && old.slug) d.slug = old.slug;
     else { const base = slugify(d.title); let s = base, n = 2; while (posts.some(x => x.id !== editing && x.type === d.type && slugOf(x) === s)) s = base + "-" + n++; d.slug = s; }
-    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", release: f.release, reviewed: f.reviewed, score: +f.score });
+    if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", trailer: f.trailer.trim(), release: f.release, reviewed: f.reviewed, score: +f.score });
     if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
     else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
     pf.reset(); say(draft ? "Saved as draft." : hidden ? "Saved (still hidden)." : "Published!");
@@ -197,7 +246,8 @@ $("#items").onclick = e => {
   const { edit, del } = e.target.dataset;
   if (edit) {
     const p = posts.find(x => x.id === edit); pf.reset(); editing = edit;
-    for (const k of ["title", "alt", "keywords", "director", "studio", "release", "reviewed", "score", "reviewer", "reviewerUrl"]) pf.elements[k].value = p[k] ?? "";
+    for (const k of ["title", "alt", "keywords", "director", "studio", "release", "reviewed", "score", "reviewer", "reviewerUrl", "trailer"]) pf.elements[k].value = p[k] ?? "";
+    if (/^\d{4}-\d\d$/.test(p.release || "")) pf.elements.release.value = p.release + "-01";
     pf.elements.format.value = p.format || "movie"; pf.elements.rtype.value = p.reviewer ? "other" : "me"; syncRt();
     if (view === "story") pf.elements.type.value = p.type;
     img = { poster: p.poster || "", thumb: p.thumb || "" }; pf.elements.posterUrl.value = /^https?:/.test(p.poster) ? p.poster : "";
