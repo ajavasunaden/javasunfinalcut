@@ -105,3 +105,7 @@ select:hover{border-color:var(--lite)}select:focus{border-color:var(--red);box-s
 .tmdb{margin-top:48px;display:flex;align-items:center;gap:14px;color:var(--lite);font-size:.9rem}.tmdb a{text-decoration:underline}.tmdb img{height:34px;width:auto;max-width:130px;object-fit:contain;flex:none;filter:brightness(0)}#aboutBox .tmdb p{margin:0}.tmdb .sm{font-size:.72rem;margin-top:2px}
 .tres{display:grid;gap:6px}.tres button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:#fff;color:var(--slate);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
 .tres button:hover{border-color:var(--red)}.tres img,.noimg{width:36px;height:54px;border-radius:6px;object-fit:cover;background:var(--soft);flex:none}
+#stills{width:min(900px,95vw);max-height:90vh;overflow:auto}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:12px}
+.sgrid button{padding:0;border:0;background:none;border-radius:12px;overflow:hidden;line-height:0;cursor:pointer}
+.sgrid img{width:100%;aspect-ratio:16/9;object-fit:cover}.sgrid button:hover{outline:3px solid var(--red)}
