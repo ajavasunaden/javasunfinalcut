@@ -37,9 +37,11 @@ export function clean(html) {
       walk(c);
       if (!OK.has(c.tagName)) return c.replaceWith(...c.childNodes);
       if (c.tagName === "IMG") {
-        const i = c.getAttribute("data-i") || "", a = c.getAttribute("alt") || "";
+        const i = c.getAttribute("data-i") || "", a = c.getAttribute("alt") || "", src = c.getAttribute("src") || "";
         [...c.attributes].forEach(x => c.removeAttribute(x.name));
-        if (/^\w{10,40}$/.test(i)) { c.setAttribute("data-i", i); c.setAttribute("alt", a); } else c.remove();
+        if (/^\w{10,40}$/.test(i)) { c.setAttribute("data-i", i); c.setAttribute("alt", a); }
+        else if (/^https:\/\/image\.tmdb\.org\/t\/p\/w(300|500|780|1280)\/[\w.-]+$/.test(src)) { c.setAttribute("src", src); c.setAttribute("alt", a); c.setAttribute("loading", "lazy"); }
+        else c.remove();
         return;
       }
       const href = c.tagName === "A" && /^https?:\/\//i.test(c.getAttribute("href") || "") ? c.getAttribute("href") : null;
