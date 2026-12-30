@@ -8,3 +8,4 @@ export const firebaseConfig = {
 };
 // 2) Your admin UID (Authentication > Users). Must match firestore.rules
 export const ADMIN_UID = "Vh52aXf8YNdiixXBYUmGEAPOC3x2";
+export const TMDB_KEY = "68816a25966cd4ddde749fbf304cd5b8";
