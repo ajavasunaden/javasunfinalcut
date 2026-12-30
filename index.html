@@ -121,7 +121,7 @@ function list() {
 function showProfile() {
   const lk = (v, base) => v ? (isUrl(v) ? v : base + v.replace(/^@/, "")) : "";
   const soc = [["Threads", lk(profile.threads, "https://www.threads.com/@")], ["Instagram", lk(profile.instagram, "https://www.instagram.com/")]].filter(x => x[1]).map(([n, u]) => `<a class="btn dark" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Follow on ${n}</a>`).join("");
-  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="${esc(profile.name || "Profile photo")}">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p>${soc ? `<p class="row">${soc}</p>` : ""}<div class="body">${clean(profile.bio || "")}</div><p class="muted tmdb">Film data (posters, directors, release dates, studios and trailers) is provided by <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a>. This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>`;
+  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="${esc(profile.name || "Profile photo")}">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p>${soc ? `<p class="row">${soc}</p>` : ""}<div class="body">${clean(profile.bio || "")}</div><div class="tmdb"><img src="tmdb-logo.svg" alt="TMDB" onerror="this.remove()"><div><p>Film data from <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a>.</p><p class="sm">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div></div>`;
   hydrate($("#aboutBox"));
 }
 function route() {
