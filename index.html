@@ -85,8 +85,14 @@ const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(
 const lc = s => String(s || "").toLowerCase();
 const isUrl = s => /^https?:/.test(s || "");
 const alt = p => esc(p.alt || p.title);
-const thumb = (p, c) => { const s = p.thumb || (isUrl(p.poster) ? p.poster : ""); return s ? `<img class="${c}" src="${esc(s)}" alt="${alt(p)}" loading="lazy">` : `<div class="${c}"></div>`; };
-const full = (p, c) => !p.poster ? `<div class="${c}"></div>` : isUrl(p.poster) ? `<img class="${c}" src="${esc(p.poster)}" alt="${alt(p)}">` : `<img class="${c}" data-i="${esc(p.poster)}" alt="${alt(p)}">`;
+const TMDB = /^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+(\/.+)$/;
+const big = u => TMDB.test(u) ? u.replace(TMDB, "$1w780$2") : u;
+const thumb = (p, c) => {
+  const s = p.thumb || (isUrl(p.poster) ? p.poster : ""), m = TMDB.exec(isUrl(p.poster) ? p.poster : s) || TMDB.exec(s);
+  if (m) return `<img class="${c}" src="${esc(m[1])}w342${esc(m[2])}" srcset="${["185", "342", "500"].map(w => `${esc(m[1])}w${w}${esc(m[2])} ${w}w`).join(", ")}" sizes="(max-width:700px) 34vw, 250px" alt="${alt(p)}" loading="lazy">`;
+  return s ? `<img class="${c}" src="${esc(s)}" alt="${alt(p)}" loading="lazy">` : `<div class="${c}"></div>`;
+};
+const full = (p, c) => !p.poster ? `<div class="${c}"></div>` : isUrl(p.poster) ? `<img class="${c}" src="${esc(big(p.poster))}" alt="${alt(p)}">` : `<img class="${c}" data-i="${esc(p.poster)}" alt="${alt(p)}">`;
 const when = p => p.at?.toDate().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) || "";
 const kind = p => p.type === "news" ? "News" : "Article";
 const hashId = () => cur;
