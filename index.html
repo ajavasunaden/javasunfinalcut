@@ -74,6 +74,10 @@
   <footer class="muted">© 2026 Javasun Final Cut</footer>
 </div>
 <div id="gt" style="display:none"></div>
+<dialog id="tv">
+  <div class="vid"><iframe id="tf" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+  <div class="row" style="justify-content:space-between;margin-top:12px"><a id="tyt" class="score" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="tx" class="ghost">Close</button></div>
+</dialog>
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate, slugOf, urlOf } from "./firebase.js";
 let cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
@@ -86,6 +90,7 @@ const full = (p, c) => !p.poster ? `<div class="${c}"></div>` : isUrl(p.poster) 
 const when = p => p.at?.toDate().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) || "";
 const kind = p => p.type === "news" ? "News" : "Article";
 const hashId = () => cur;
+const ytId = u => (/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/.exec(u || "") || [])[1];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function fillFilters() {
   const keep = [$("#fm").value, $("#fy").value], rv = posts.filter(p => p.type === "review");
@@ -116,7 +121,7 @@ function list() {
 function showProfile() {
   const lk = (v, base) => v ? (isUrl(v) ? v : base + v.replace(/^@/, "")) : "";
   const soc = [["Threads", lk(profile.threads, "https://www.threads.com/@")], ["Instagram", lk(profile.instagram, "https://www.instagram.com/")]].filter(x => x[1]).map(([n, u]) => `<a class="btn dark" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Follow on ${n}</a>`).join("");
-  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="${esc(profile.name || "Profile photo")}">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p>${soc ? `<p class="row">${soc}</p>` : ""}<div class="body">${clean(profile.bio || "")}</div>`;
+  $("#aboutBox").innerHTML = `${profile.photo ? `<img class="avatar" src="${esc(profile.photo)}" alt="${esc(profile.name || "Profile photo")}">` : ""}<h1>${esc(profile.name || "Javasun")}</h1><p class="muted">${esc(profile.tagline || "")}</p>${soc ? `<p class="row">${soc}</p>` : ""}<div class="body">${clean(profile.bio || "")}</div><p class="muted tmdb">Film data (posters, directors, release dates, studios and trailers) is provided by <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a>. This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>`;
   hydrate($("#aboutBox"));
 }
 function route() {
@@ -135,9 +140,9 @@ function route() {
   if (!p) return;
   const rv = p.type === "review";
   const who = !p.reviewer ? `<a class="rev" href="/about">${profile.photo ? `<img class="mini" src="${esc(profile.photo)}" alt="">` : ""}Javasun Aden</a>` : isUrl(p.reviewerUrl) ? `<a class="rev" href="${esc(p.reviewerUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.reviewer)}</a>` : esc(p.reviewer);
-  const info = [["Director", esc(p.director)], ["Studio", esc(p.studio)], ["Format", { movie: "Movie", series: "Series" }[p.format] || ""], ["Released", mon(p.release)], ["Reviewed on", day(p.reviewed)], ["Reviewed by", who]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join("");
+  const info = [["Director", esc(p.director)], ["Studio", esc(p.studio)], ["Format", { movie: "Movie", series: "Series" }[p.format] || ""], ["Released", p.release && p.release.length > 9 ? day(p.release) : mon(p.release)], ["Reviewed on", day(p.reviewed)], ["Reviewed by", who]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join("");
   $("#content").innerHTML = (rv ? full(p, "poster") : p.poster ? full(p, "cover") : "") + `<h1>${esc(p.title)}</h1>` +
-    (rv ? `<p><span class="score">${esc(p.score)}/10</span></p><dl class="info">${info}</dl><p><button class="ghost trBtn" translate="no">${on ? "Show original" : "Translate to English"}</button></p>` : `<p class="muted">${kind(p)} · ${when(p)}</p>`) +
+    (rv ? `<p><span class="score">${esc(p.score)}/10</span></p><dl class="info">${info}</dl><p class="row">${ytId(p.trailer) ? `<button class="btn trailerBtn" data-yt="${ytId(p.trailer)}">▶ Watch Trailer</button>` : ""}<button class="ghost trBtn" translate="no">${on ? "Show original" : "Translate to English"}</button></p>` : `<p class="muted">${kind(p)} · ${when(p)}</p>`) +
     `<div class="body">${clean(p.body)}</div>`;
   hydrate($("#content"));
   document.title = p.title + " | Javasun Final Cut";
@@ -176,7 +181,13 @@ $("#outBtn").onclick = () => A.signOut(auth);
 // Translate to English (Google Translate)
 const on = /googtrans=\/id\/en/.test(document.cookie);
 const setTr = v => { document.cookie = v ? "googtrans=/id/en;path=/" : "googtrans=;path=/;expires=Thu, 01 Jan 1970 00:00:00 GMT"; location.reload(); };
-$("#content").onclick = e => { if (e.target.closest(".trBtn")) setTr(!on); };
+$("#content").onclick = e => {
+  if (e.target.closest(".trBtn")) return setTr(!on);
+  const t = e.target.closest(".trailerBtn");
+  if (t) { const id = t.dataset.yt; $("#tf").src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`; $("#tyt").href = `https://www.youtube.com/watch?v=${id}`; $("#tv").showModal(); }
+};
+$("#tx").onclick = () => $("#tv").close();
+$("#tv").onclose = () => { $("#tf").src = "about:blank"; };
 if (on) {
   window.gtInit = () => new google.translate.TranslateElement({ pageLanguage: "id", includedLanguages: "en", autoDisplay: false }, "gt");
   document.head.append(Object.assign(document.createElement("script"), { src: "https://translate.google.com/translate_a/element.js?cb=gtInit" }));
