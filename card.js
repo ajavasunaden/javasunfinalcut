@@ -20,48 +20,53 @@ async function posterSrc(p) {
 async function setPoster(p) {
   poster = null; $("#cmsg").textContent = "";
   const src = await posterSrc(p); if (!src) return;
-  try { poster = await load(src, true); }
-  catch { try { poster = await load(src, false); $("#cmsg").textContent = "If the download fails for this poster, use “Replace poster” to upload the file."; } catch {} }
+  for (const u of [src, `https://wsrv.nl/?url=${encodeURIComponent(src)}`]) {
+    try { poster = await load(u, true); return; } catch {}
+  }
+  try { poster = await load(src, false); $("#cmsg").textContent = "This poster can't be exported. Please upload the poster file with “Replace poster”."; } catch {}
 }
 
+const LAY = {
+  story: { H: 1920, s: 1, ty: 0, y0: 240, hs: 124, hw: 930, ss: 42, pw: 470, ph: 705, bx: 150, bw: 780, gp: 212, gb: 46 },
+  post: { H: 1350, s: .9, ty: 10, y0: 162, hs: 140, hw: 1000, ss: 44, pw: 387, ph: 580, bx: 70, bw: 940, gp: 190, gb: 44 }
+};
 async function draw() {
   try { await Promise.all([document.fonts.load('800 100px "Bricolage Grotesque"'), document.fonts.load("600 40px Figtree"), document.fonts.load("700 40px Figtree")]); } catch {}
-  const post = $("#cf").value === "post", H = post ? 1350 : 1920;
+  const L = LAY[$("#cf").value] || LAY.story, H = L.H;
   if (c.height !== H) c.height = H;
   const r = Math.min(10, Math.max(0, parseFloat($("#cn2").value) || 0)), t = $("#ct").value.trim(), nm = $("#cnm").value.trim();
-  let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ffcdaa"); g.addColorStop(1, "#ffe8d6");
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  g = x.createRadialGradient(W, 0, 0, W, 0, 1000); g.addColorStop(0, "rgba(250,160,0,.38)"); g.addColorStop(1, "rgba(250,160,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  g = x.createRadialGradient(0, H, 0, 0, H, 1100); g.addColorStop(0, "rgba(255,75,1,.22)"); g.addColorStop(1, "rgba(255,75,1,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.clearRect(0, 0, W, H); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+  let g = x.createRadialGradient(W, 0, 0, W, 0, 950); g.addColorStop(0, "rgba(255,201,51,.30)"); g.addColorStop(1, "rgba(255,201,51,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  g = x.createRadialGradient(0, H, 0, 0, H, 1050); g.addColorStop(0, "rgba(255,77,6,.15)"); g.addColorStop(1, "rgba(255,77,6,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.save();
-  if (post) { const s = .72; x.translate((W - W * s) / 2, -58); x.scale(s, s); }
+  x.translate((W - W * L.s) / 2, L.ty); x.scale(L.s, L.s);
   x.textAlign = "center"; x.textBaseline = "alphabetic";
   x.letterSpacing = "-3px";
-  const hs = fit("Every film gets a", 800, HEAD, 124, 930), y2 = 320 + hs * 1.05;
+  const hs = fit("Every film gets a", 800, HEAD, L.hs, L.hw), y2 = L.y0 + hs * 1.05;
   x.fillStyle = "#3e4749"; x.font = `800 ${hs}px ${HEAD}`;
-  x.fillText("Every film gets a", W / 2, 320); x.fillText("final cut.", W / 2, y2); x.letterSpacing = "0px";
-  const sub = "Every story leaves an impression. Here’s mine.", ss = fit(sub, 600, SANS, 42, 900);
-  x.fillStyle = "#7b6254"; x.font = `600 ${ss}px ${SANS}`; x.fillText(sub, W / 2, y2 + 90);
-  if (nm) { x.fillStyle = "#b83600"; x.font = `700 40px ${SANS}`; x.fillText(nm, W / 2, y2 + 154); }
-  const pw = 470, ph = 705, px = (W - pw) / 2, py = y2 + 210, pe = py + ph;
-  x.save(); x.shadowColor = "rgba(62,40,30,.32)"; x.shadowBlur = 50; x.shadowOffsetY = 24; x.fillStyle = "#f3e3d8";
+  x.fillText("Every film gets a", W / 2, L.y0); x.fillText("final cut.", W / 2, y2); x.letterSpacing = "0px";
+  const sub = "Every story leaves an impression. Here’s mine.", ss = fit(sub, 600, SANS, L.ss, L.hw - 30);
+  x.fillStyle = "#8a979b"; x.font = `600 ${ss}px ${SANS}`; x.fillText(sub, W / 2, y2 + 90);
+  if (nm) { x.fillStyle = "#ff4b01"; x.font = `700 40px ${SANS}`; x.fillText(nm, W / 2, y2 + 150); }
+  const pw = L.pw, ph = L.ph, px = (W - pw) / 2, py = y2 + L.gp, pe = py + ph;
+  x.save(); x.shadowColor = "rgba(40,50,52,.30)"; x.shadowBlur = 50; x.shadowOffsetY = 24; x.fillStyle = "#e9edef";
   x.beginPath(); x.roundRect(px, py, pw, ph, 28); x.fill(); x.restore();
   x.save(); x.beginPath(); x.roundRect(px, py, pw, ph, 28); x.clip();
-  if (poster) { const s = Math.max(pw / poster.width, ph / poster.height), w = poster.width * s, h = poster.height * s; x.drawImage(poster, px + (pw - w) / 2, py + (ph - h) / 2, w, h); }
-  else { x.fillStyle = "#7b6254"; x.font = `600 34px ${SANS}`; x.fillText("Select a review", W / 2, py + ph / 2); }
+  if (poster) { const k = Math.max(pw / poster.width, ph / poster.height), w = poster.width * k, h = poster.height * k; x.drawImage(poster, px + (pw - w) / 2, py + (ph - h) / 2, w, h); }
+  else { x.fillStyle = "#8a979b"; x.font = `600 34px ${SANS}`; x.fillText("Select a review", W / 2, py + ph / 2); }
   x.restore();
-  const bx0 = 150, bw = 780, bt = pe + 50, by = bt + 136, bh = 16, ex = bx0 + bw * r / 10;
-  x.fillStyle = "rgba(255,255,255,.7)"; x.beginPath(); x.roundRect(bx0, by, bw, bh, 8); x.fill();
-  if (r > 0) { g = x.createLinearGradient(bx0, 0, bx0 + bw, 0); g.addColorStop(0, "#faa000"); g.addColorStop(.55, "#ff7a33"); g.addColorStop(1, "#ff4b01"); x.fillStyle = g; x.beginPath(); x.roundRect(bx0, by, Math.max(bh, ex - bx0), bh, 8); x.fill(); }
-  x.fillStyle = "#fff"; x.strokeStyle = "#ff4b01"; x.lineWidth = 6; x.beginPath(); x.arc(ex, by + bh / 2, 17, 0, 7); x.fill(); x.stroke();
-  const bwid = 190, bhei = 80, bxl = Math.min(W - 90 - bwid, Math.max(90, ex - bwid / 2));
-  g = x.createLinearGradient(bxl, 0, bxl + bwid, 0); g.addColorStop(0, "#ff4b01"); g.addColorStop(1, "#ff7a33"); x.fillStyle = g;
+  const bx0 = L.bx, bw = L.bw, bt = pe + L.gb, by = bt + 136, bh = 16, ex = bx0 + bw * r / 10;
+  x.fillStyle = "#e6ebed"; x.beginPath(); x.roundRect(bx0, by, bw, bh, 8); x.fill();
+  if (r > 0) { g = x.createLinearGradient(bx0, 0, bx0 + bw, 0); g.addColorStop(0, "#ffc933"); g.addColorStop(.55, "#ff7a33"); g.addColorStop(1, "#ff4d06"); x.fillStyle = g; x.beginPath(); x.roundRect(bx0, by, Math.max(bh, ex - bx0), bh, 8); x.fill(); }
+  x.fillStyle = "#fff"; x.strokeStyle = "#ff4d06"; x.lineWidth = 6; x.beginPath(); x.arc(ex, by + bh / 2, 17, 0, 7); x.fill(); x.stroke();
+  const bwid = 190, bhei = 80, bxl = Math.min(W - 60 - bwid, Math.max(60, ex - bwid / 2));
+  g = x.createLinearGradient(bxl, 0, bxl + bwid, 0); g.addColorStop(0, "#ff4d06"); g.addColorStop(1, "#ff7a33"); x.fillStyle = g;
   x.beginPath(); x.roundRect(bxl, bt, bwid, bhei, 40); x.fill();
   x.beginPath(); x.moveTo(ex - 14, bt + bhei - 2); x.lineTo(ex + 14, bt + bhei - 2); x.lineTo(ex, bt + bhei + 18); x.closePath(); x.fill();
   const a = r.toFixed(1); x.fillStyle = "#fff"; x.font = `800 46px ${HEAD}`; const aw = x.measureText(a).width; x.font = `700 26px ${SANS}`; const sw = x.measureText("/10").width;
   const sx = bxl + bwid / 2 - (aw + sw + 4) / 2; x.textAlign = "left"; x.font = `800 46px ${HEAD}`; x.fillText(a, sx, bt + 54); x.font = `700 26px ${SANS}`; x.fillText("/10", sx + aw + 4, bt + 54);
-  x.fillStyle = "#7b6254"; x.font = `600 28px ${SANS}`; x.fillText("0", bx0, by + 62); x.textAlign = "right"; x.fillText("10", bx0 + bw, by + 62); x.textAlign = "center";
-  if (t) { const ts = fit(t, 800, HEAD, 58, 900); x.fillStyle = "#3e4749"; x.font = `800 ${ts}px ${HEAD}`; x.fillText(t, W / 2, by + 140); }
+  x.fillStyle = "#8a979b"; x.font = `600 28px ${SANS}`; x.fillText("0", bx0, by + 62); x.textAlign = "right"; x.fillText("10", bx0 + bw, by + 62); x.textAlign = "center";
+  if (t) { const ts = fit(t, 800, HEAD, 58, L.hw - 40); x.fillStyle = "#3e4749"; x.font = `800 ${ts}px ${HEAD}`; x.fillText(t, W / 2, by + 128); }
   x.restore();
 }
 
