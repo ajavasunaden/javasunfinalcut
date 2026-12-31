@@ -109,3 +109,7 @@ select:hover{border-color:var(--lite)}select:focus{border-color:var(--red);box-s
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:12px}
 .sgrid button{padding:0;border:0;background:none;border-radius:12px;overflow:hidden;line-height:0;cursor:pointer}
 .sgrid img{width:100%;aspect-ratio:16/9;object-fit:cover}.sgrid button:hover{outline:3px solid var(--red)}
+.cardwrap{display:grid;grid-template-columns:minmax(0,320px) 1fr;gap:28px;align-items:start}
+#cv{width:100%;height:auto;border-radius:16px;border:1px solid var(--line);display:block}
+.rr{display:grid;grid-template-columns:1fr 90px;gap:10px;align-items:center}.rr input[type=range]{padding:0;border:0;accent-color:var(--red)}
+@media(max-width:800px){.cardwrap{grid-template-columns:1fr}#cv{max-width:340px}}
