@@ -18,6 +18,7 @@
     <button data-v="review">Film review</button>
     <button data-v="story">Articles &amp; news</button>
     <button data-v="comments">Comments</button>
+    <button data-v="card">Share image</button>
     <button data-v="profile">Profile</button>
     <button data-v="subs">Subscribers</button>
     <p id="diag" style="color:var(--sun);padding:0 14px;font-size:.85rem" role="alert"></p>
@@ -71,6 +72,23 @@
       </form>
     </section>
     <section id="cmts" hidden></section>
+    <section id="card" hidden>
+      <h2 style="margin-bottom:18px">Share image</h2>
+      <div class="cardwrap">
+        <canvas id="cv" width="1080" height="1920"></canvas>
+        <div class="stack">
+          <label>Review<select id="cs"></select></label>
+          <label>Format<select id="cf"><option value="story">9:16 · Story (1080×1920)</option><option value="post">4:5 · Feed post (1080×1350)</option></select></label>
+          <label>Film title<input id="ct" maxlength="80" placeholder="Pick a review above, or type a title"></label>
+          <label>Rating (0–10)<div class="rr"><input type="range" id="crg" min="0" max="10" step="0.1" value="8.5"><input type="number" id="cn2" min="0" max="10" step="0.1" value="8.5"></div></label>
+          <label>Reviewer name<input id="cnm" maxlength="40" value="Javasun Aden"></label>
+          <label>Replace poster (optional)<input type="file" id="cpf" accept="image/*"></label>
+          <button id="cdl" type="button">Download PNG</button>
+          <p id="cmsg" class="muted" role="status"></p>
+          <div id="cfb"></div>
+        </div>
+      </div>
+    </section>
     <section id="subs" hidden>
       <h2>Subscribers (<span id="cnt">0</span>)</h2>
       <textarea id="subList" rows="10" readonly aria-label="Subscriber emails" style="margin:14px 0"></textarea>
@@ -87,6 +105,7 @@
 </dialog>
 <script type="module">
 import * as C from "./config.js";
+import { mountCard } from "./card.js";
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, msg, hydrate, slugify, slugOf, urlOf } from "./firebase.js";
 const KIND = { review: "Film review", article: "Article", news: "News" };
 const OPEN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>', SLASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0112 20C5 20 1 12 1 12a18.5 18.5 0 015.1-5.9M9.9 4.2A10.7 10.7 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/></svg>';
@@ -225,7 +244,7 @@ function show(v) {
   view = v; say("");
   document.querySelectorAll(".side button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   const isPost = v === "review" || v === "story";
-  $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs"; $("#cmts").hidden = v !== "comments";
+  $("#dash").hidden = v !== "dash"; $("#post").hidden = !isPost; $("#prof").hidden = v !== "profile"; $("#subs").hidden = v !== "subs"; $("#cmts").hidden = v !== "comments"; $("#card").hidden = v !== "card";
   if (isPost) {
     pf.reset(); $("#isearch").value = ""; syncRt();
     pf.querySelector(".rv").hidden = v !== "review"; $("#tm").hidden = v !== "review"; $("#tr").hidden = true; $("#typeRow").hidden = v !== "story";
@@ -236,6 +255,7 @@ function show(v) {
 const mine = () => { const q = $("#isearch").value.trim().toLowerCase(); return posts.filter(p => (view === "review" ? p.type === "review" : p.type !== "review") && [p.title, p.keywords, p.director].join(" ").toLowerCase().includes(q)); };
 $("#isearch").oninput = () => render();
 function render() {
+  if (view === "card") card.refresh();
   if (view === "dash") {
     const n = t => posts.filter(p => p.type === t).length;
     $("#dash").innerHTML = `<h2>Dashboard</h2><div class="stats">${["review", "article", "news"].map(t => `<div class="stat"><b>${n(t)}</b>${KIND[t]}s</div>`).join("")}<div class="stat"><b>${posts.filter(p => p.draft).length}</b>Drafts</div><div class="stat"><b>${$("#cnt").textContent}</b>Subscribers</div><div class="stat"><b>${Object.values(cm).flat().length}</b>Comments</div></div><h3>Latest</h3>${posts.slice(0, 6).map(p => `<div class="comment"><strong>${esc(p.title)}</strong> <span class="muted">· ${KIND[p.type]}</span></div>`).join("") || `<p class="muted">Nothing published yet. Pick a type on the left.</p>`}`;
@@ -316,6 +336,7 @@ $("#prf").onsubmit = async e => {
 $("#copy").onclick = () => navigator.clipboard.writeText($("#subList").value).then(() => say("Emails copied."));
 document.querySelector(".side").onclick = e => { if (e.target.dataset.v) show(e.target.dataset.v); };
 $("#out").onclick = () => A.signOut(auth);
+const card = mountCard(() => posts);
 
 function start() {
   F.onSnapshot(F.query(F.collection(db, "posts"), F.orderBy("at", "desc")), s => {
