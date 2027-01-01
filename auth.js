@@ -1,7 +1,7 @@
 import { A, auth, ready, $, msg } from "./firebase.js";
 const mode = document.body.dataset.mode, say = t => $("#msg").textContent = t;
 const nx = new URLSearchParams(location.search).get("next");
-const go = () => location.href = /^[\w-]+\.html$/.test(nx || "") ? nx : "index.html";
+const go = () => location.href = /^[\w-]+\.html$/.test(nx || "") || /^\/(?!\/)[\w\-./%]*(\?[\w\-=&%.]*)?$/.test(nx || "") ? nx : "index.html";
 $("#other").href += location.search;
 const run = async f => {
   if (!ready) return say("The website is not connected yet.");
