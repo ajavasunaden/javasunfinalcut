@@ -126,3 +126,8 @@ select:hover{border-color:var(--lite)}select:focus{border-color:var(--red);box-s
 .addr{background:none;border:0;padding:4px;color:var(--lite);line-height:0;border-radius:50%}.addr:hover{color:var(--red)}
 .rpop{position:absolute;z-index:30;display:flex;gap:2px;background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 8px;box-shadow:0 10px 30px #3e474926}
 .rpop button{background:none;border:0;padding:4px 6px;font-size:1.5rem;line-height:1;border-radius:50%;transition:transform .12s}.rpop button:hover{transform:scale(1.25)}
+.sortp{width:min(260px,calc(100vw - 44px));gap:2px}
+.sortp button{background:none;color:var(--slate);border:0;border-radius:12px;padding:10px 14px;text-align:left;font-size:.95rem}
+.sortp button:hover{background:var(--soft)}.sortp button.on{background:#ff4b0114;color:var(--red);font-weight:700}
+#saveBtn{background:#fff;color:var(--red);border:1.5px solid var(--red)}
+#saveBtn:disabled{background:var(--soft);color:var(--lite);border:1.5px dashed var(--line);cursor:not-allowed}
