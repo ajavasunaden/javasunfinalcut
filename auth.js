@@ -20,7 +20,8 @@ $("#google").onclick = () => run(() => A.signInWithPopup(auth, new A.GoogleAuthP
 if ($("#reset")) $("#reset").onclick = async () => {
   const em = $("#email").value.trim();
   if (!em) return say("Type your email above first, then click this again.");
-  try { await A.sendPasswordResetEmail(auth, em); say("Password reset email sent. Please check your inbox."); }
+  try { await A.sendPasswordResetEmail(auth, em); $("#msg").innerHTML = 'Password reset email sent. Please check your inbox. or <a href="#" id="gl" style="text-decoration:underline">Continue with Google</a>';
+    $("#gl").onclick = e => { e.preventDefault(); $("#google").click(); }; }
   catch (e) { say(msg(e.code)); }
 };
 $("#eye").onclick = () => {
