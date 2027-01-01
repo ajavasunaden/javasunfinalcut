@@ -53,11 +53,10 @@
   <article id="detail" class="wrap article" hidden>
     <div id="content"></div>
     <h2>Comments</h2>
-    <form id="commentForm" class="stack" style="margin:16px 0" hidden>
+    <form id="commentForm" class="stack" style="margin:16px 0">
       <textarea id="commentText" rows="3" maxlength="1000" placeholder="What did you think?" aria-label="Your comment" required></textarea>
       <div><button>Post comment</button></div>
     </form>
-    <p id="signNote" class="muted"><a class="score" href="login.html">Sign in</a> to join the discussion.</p>
     <div id="comments"></div>
   </article>
   <section id="about" class="wrap article" hidden><div id="aboutBox"></div></section>
@@ -74,13 +73,19 @@
   <footer class="muted">© 2026 Javasun Final Cut</footer>
 </div>
 <div id="gt" style="display:none"></div>
+<div id="rpop" class="rpop" hidden></div>
+<dialog id="lg">
+  <h3 style="margin-bottom:8px">Log in to contribute to the discussion</h3>
+  <p class="muted" style="margin-bottom:18px">Sign in to leave a comment or a reaction.</p>
+  <div class="stack"><a id="lgIn" class="btn" href="login.html">Sign in</a><a id="lgUp" class="btn dark" href="signup.html">Create account</a><button id="lgx" type="button" class="link">Not now</button></div>
+</dialog>
 <dialog id="tv">
   <div class="vid"><iframe id="tf" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
   <div class="row" style="justify-content:space-between;margin-top:12px"><a id="tyt" class="score" target="_blank" rel="noopener noreferrer">Open on YouTube</a><button id="tx" class="ghost">Close</button></div>
 </dialog>
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate, slugOf, urlOf } from "./firebase.js";
-let cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
+let cdata = {}, popFor = "", cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
 const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
 const lc = s => String(s || "").toLowerCase();
 const isUrl = s => /^https?:/.test(s || "");
@@ -96,6 +101,27 @@ const full = (p, c) => !p.poster ? `<div class="${c}"></div>` : isUrl(p.poster) 
 const when = p => p.at?.toDate().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) || "";
 const kind = p => p.type === "news" ? "News" : "Article";
 const hashId = () => cur;
+const EMO = { like: "👍", happy: "😄", angry: "😡", sad: "😢", wow: "😮" };
+const HEART = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 000-7.8z"/></svg>`, SMILE = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="12" r="8"/><path d="M7 14s1 2 3 2 3-2 3-2M8 9.5h.01M12 9.5h.01M19 2v4M17 4h4"/></svg>`;
+function askLogin() {
+  const n = "?next=" + encodeURIComponent(location.pathname + location.search);
+  $("#lgIn").href = "login.html" + n; $("#lgUp").href = "signup.html" + n; $("#lg").showModal();
+}
+function commentHTML(id, c) {
+  const mine = user && (c.reactions || {})[user.uid], counts = {};
+  Object.values(c.reactions || {}).forEach(k => { if (EMO[k]) counts[k] = (counts[k] || 0) + 1; });
+  const chips = Object.keys(EMO).filter(k => counts[k]).map(k => `<button class="chip${mine === k ? " on" : ""}" data-r="${k}" data-c="${id}" aria-label="${k}">${EMO[k]}<small>${counts[k]}</small></button>`).join("");
+  const hb = c.hearted ? `<span class="hb" title="Liked by Javasun Aden">${profile.photo ? `<img src="${esc(profile.photo)}" alt="">` : ""}${HEART}</span>` : "";
+  const del = user && (user.uid === c.uid || user.uid === ADMIN_UID) ? `<button class="link" data-del="${id}">Delete</button>` : "";
+  const hbtn = user && user.uid === ADMIN_UID ? `<button class="link" data-heart="${id}" data-on="${c.hearted ? 1 : 0}">${c.hearted ? "Remove heart" : "♥ Heart"}</button>` : "";
+  return `<div class="comment" id="c-${id}"><div class="who"><strong>${esc(c.name)}</strong>${hb}</div><p>${esc(c.text)}</p><div class="cfoot"><div class="chips">${chips}</div><div class="cact">${hbtn}${del}<button class="addr" data-add="${id}" aria-label="Add reaction" title="Add reaction">${SMILE}</button></div></div></div>`;
+}
+async function react(cid, key) {
+  if (!user) return askLogin();
+  const had = (cdata[cid]?.reactions || {})[user.uid] === key;
+  try { await F.updateDoc(F.doc(db, "posts", hashId(), "comments", cid), { ["reactions." + user.uid]: had ? F.deleteField() : key }); }
+  catch (x) { alert(msg(x.code)); }
+}
 const ytId = u => (/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/.exec(u || "") || [])[1];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function fillFilters() {
@@ -155,11 +181,8 @@ function route() {
   if (last !== id) { scrollTo(0, 0); last = id; }
   if (!ready) return;
   stop = F.onSnapshot(F.query(F.collection(db, "posts", id, "comments"), F.orderBy("at", "desc")), snap => {
-    $("#comments").innerHTML = snap.docs.map(d => {
-      const c = d.data();
-      const del = user && (user.uid === c.uid || user.uid === ADMIN_UID) ? `<button class="link" data-del="${d.id}">Delete</button>` : "";
-      return `<div class="comment" id="c-${d.id}"><strong>${esc(c.name)}</strong><p>${esc(c.text)}</p>${del}</div>`;
-    }).join("") || `<p class="muted">No comments yet. Be the first.</p>`;
+    cdata = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+    $("#comments").innerHTML = snap.docs.map(d => commentHTML(d.id, d.data())).join("") || `<p class="muted">No comments yet. Be the first.</p>`;
     const cid = new URLSearchParams(location.search).get("c");
     if (cid && seen !== id + cid) { const el = document.getElementById("c-" + cid); if (el) { seen = id + cid; el.classList.add("hl"); el.scrollIntoView({ block: "center" }); } }
   });
@@ -201,6 +224,7 @@ if (on) {
 
 $("#commentForm").onsubmit = async e => {
   e.preventDefault();
+  if (!user) return askLogin();
   const text = $("#commentText").value.trim();
   if (!text) return;
   try {
@@ -208,7 +232,24 @@ $("#commentForm").onsubmit = async e => {
     e.target.reset();
   } catch (x) { alert(msg(x.code)); }
 };
-$("#comments").onclick = e => { const id = e.target.dataset.del; if (id) F.deleteDoc(F.doc(db, "posts", hashId(), "comments", id)); };
+$("#commentText").onfocus = e => { if (!user) { e.target.blur(); askLogin(); } };
+$("#lgx").onclick = () => $("#lg").close();
+$("#rpop").innerHTML = Object.entries(EMO).map(([k, e]) => `<button type="button" data-k="${k}" aria-label="${k}">${e}</button>`).join("");
+$("#rpop").onclick = e => { const k = e.target.closest("[data-k]")?.dataset.k; if (k) { $("#rpop").hidden = true; react(popFor, k); } };
+document.addEventListener("click", e => { if (!e.target.closest("#rpop, .addr")) $("#rpop").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#rpop").hidden = true; });
+$("#comments").onclick = e => {
+  const t = e.target.closest("button"); if (!t) return;
+  const d = t.dataset;
+  if (d.del) return F.deleteDoc(F.doc(db, "posts", hashId(), "comments", d.del));
+  if (d.heart) return F.updateDoc(F.doc(db, "posts", hashId(), "comments", d.heart), { hearted: d.on !== "1" }).catch(x => alert(msg(x.code)));
+  if (d.r) return react(d.c, d.r);
+  if (d.add) {
+    if (!user) return askLogin();
+    popFor = d.add; const p = $("#rpop"), r = t.getBoundingClientRect();
+    p.hidden = false; p.style.top = r.top + scrollY - p.offsetHeight - 8 + "px"; p.style.left = Math.max(8, r.right + scrollX - p.offsetWidth) + "px";
+  }
+};
 $("#subForm").onsubmit = async e => {
   e.preventDefault();
   if (!ready) return $("#subMsg").textContent = "The website is not connected yet.";
@@ -225,7 +266,6 @@ if (ready) {
     $("#who").textContent = u?.displayName || "";
     $("#inLink").hidden = !!u; $("#outBtn").hidden = !u;
     $("#adminLink").hidden = u?.uid !== ADMIN_UID;
-    $("#commentForm").hidden = !u; $("#signNote").hidden = !!u;
     route();
   });
   F.onSnapshot(F.query(F.collection(db, "posts"), F.where("visible", "==", true)), s => {
