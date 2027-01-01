@@ -52,7 +52,7 @@
         </div>
         <div class="tb"></div>
         <div class="ed" id="body" contenteditable data-ph="Write here..."></div>
-        <div class="row"><button value="publish">Publish</button><button value="draft" class="dark">Save as draft</button><button type="reset" class="ghost">Clear</button></div>
+        <div class="row"><button value="publish">Publish</button><button value="draft" class="dark">Save as draft</button><button type="button" id="saveBtn" disabled>No changes</button><button type="reset" class="ghost">Clear</button></div>
       </form>
       <h2 style="margin-top:44px">Published</h2>
       <input id="isearch" type="search" placeholder="Search by title, keyword or director" aria-label="Search published items" style="margin-bottom:10px">
@@ -272,15 +272,18 @@ function render() {
     $("#items").innerHTML = mine().map(p => `<div class="comment row"><strong>${esc(p.title)}</strong><span class="muted">${KIND[p.type]}</span>${p.draft ? `<span class="tag">Draft</span>` : p.hidden ? `<span class="tag">Hidden</span>` : ""}<button class="eye" data-eye="${p.id}" title="${isVis(p) ? "Visible. Click to hide" : "Not visible. Click to show"}" aria-label="${isVis(p) ? "Hide" : "Show"}">${isVis(p) ? OPEN : SLASH}</button><button class="link" data-edit="${p.id}">Edit</button><button class="link" data-del="${p.id}">Delete</button></div>`).join("") || `<p class="muted">Nothing found.</p>`;
   }
 }
-pf.onreset = () => { editing = null; tmdbRef = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { pf.elements.reviewed.value = today(); syncRt(); render(); }); };
-pf.onsubmit = async e => {
-  e.preventDefault();
+let base = "";
+const snap = () => JSON.stringify([[...new FormData(pf)].map(([k, v]) => [k, typeof v === "string" ? v : v.name + v.size]), clean($("#body").innerHTML), img.poster || "", img.thumb || "", img.pend ? img.pend.length : 0, tmdbRef?.id || ""]);
+function checkDirty() { const d = snap() !== base, b = $("#saveBtn"); b.disabled = !d; b.textContent = d ? "Save changes" : "No changes"; }
+setInterval(() => { if (!$("#post").hidden) checkDirty(); }, 350);
+pf.onreset = () => { editing = null; tmdbRef = null; img = { poster: "", thumb: "" }; $("#pv").hidden = true; $("#body").innerHTML = ""; setTimeout(() => { if (!editing) pf.elements.reviewed.value = today(); syncRt(); render(); base = snap(); checkDirty(); }); };
+async function persist(mode) {
   const f = Object.fromEntries(new FormData(pf));
   let body = clean($("#body").innerHTML);
   const ra = $("#body").style.textAlign;
   if (["left", "center", "right", "justify"].includes(ra)) body = `<div style="text-align:${ra}${ra === "justify" ? ";text-align-last:left" : ""}">${body}</div>`;
   if (!$("#body").textContent.trim()) return say("Please write something first.");
-  const draft = e.submitter?.value === "draft", old = editing && posts.find(x => x.id === editing);
+  const draft = mode === "draft", old = editing && posts.find(x => x.id === editing), isNew = !editing;
   const hidden = draft ? false : (old && !old.draft ? !!old.hidden : false);
   try {
     let poster = img.poster, thumb = img.thumb || "";
@@ -289,15 +292,19 @@ pf.onsubmit = async e => {
     else if (url) { poster = url; thumb = url.includes("image.tmdb.org/t/p/w500/") ? url.replace("/w500/", "/w185/") : ""; }
     else if (/^https?:/.test(poster)) { poster = ""; thumb = ""; }
     const d = { type: view === "review" ? "review" : f.type, title: f.title.trim(), poster, thumb, alt: f.alt.trim(), keywords: f.keywords.trim(), body };
-    Object.assign(d, { draft, hidden, visible: !draft && !hidden });
+    if (mode !== "save") Object.assign(d, { draft, hidden, visible: !draft && !hidden });
+    else if (isNew) Object.assign(d, { draft: true, hidden: false, visible: false });
     if (old && old.slug) d.slug = old.slug;
     else { const base = slugify(d.title); let s = base, n = 2; while (posts.some(x => x.id !== editing && x.type === d.type && slugOf(x) === s)) s = base + "-" + n++; d.slug = s; }
     if (view === "review") Object.assign(d, { director: f.director.trim(), studio: f.studio.trim(), format: f.format, reviewer: f.rtype === "other" ? f.reviewer.trim() : "", reviewerUrl: f.rtype === "other" ? f.reviewerUrl.trim() : "", trailer: f.trailer.trim(), tmdbId: tmdbRef?.id || "", tmdbKind: tmdbRef?.kind || "", release: f.release, reviewed: f.reviewed, score: +f.score });
     if (editing) await F.updateDoc(F.doc(db, "posts", editing), d);
-    else await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() });
-    pf.reset(); say(draft ? "Saved as draft." : hidden ? "Saved (still hidden)." : "Published!");
+    else { const r = await F.addDoc(F.collection(db, "posts"), { ...d, at: F.serverTimestamp() }); if (mode === "save") editing = r.id; }
+    if (mode === "save") { img = { poster, thumb }; base = snap(); checkDirty(); render(); say(isNew ? "Saved as a draft. Publish it when you are ready." : "Changes saved."); }
+    else { pf.reset(); say(draft ? "Saved as draft." : hidden ? "Saved (still hidden)." : "Published!"); }
   } catch (x) { say(msg(x.code)); }
-};
+}
+pf.onsubmit = e => { e.preventDefault(); persist(e.submitter?.value === "draft" ? "draft" : "publish"); };
+$("#saveBtn").onclick = () => { if (pf.reportValidity()) persist("save"); };
 $("#items").onclick = e => {
   const eye = e.target.closest("[data-eye]");
   if (eye) {
@@ -315,7 +322,7 @@ $("#items").onclick = e => {
     if (view === "story") pf.elements.type.value = p.type;
     img = { poster: p.poster || "", thumb: p.thumb || "" }; pf.elements.posterUrl.value = /^https?:/.test(p.poster) ? p.poster : "";
     const pv = $("#pv"); pv.hidden = !(p.thumb || /^http/.test(p.poster)); pv.src = p.thumb || p.poster || "";
-    $("#body").innerHTML = clean(p.body); hydrate($("#body")); render(); pf.scrollIntoView();
+    $("#body").innerHTML = clean(p.body); hydrate($("#body")); render(); base = snap(); checkDirty(); pf.scrollIntoView();
   }
   if (del) {
     if (e.target.textContent === "Delete") e.target.textContent = "Click again to delete";
