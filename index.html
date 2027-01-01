@@ -33,7 +33,8 @@
       <div id="browse">
       <div class="fhead">
         <h2 class="sec" id="reviews">Latest reviews</h2>
-        <div class="fwrap">
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+        <div class="fwrap" id="fw">
           <button id="fbtn" class="ghost fbtn" aria-label="Filter reviews" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><i id="fdot" hidden></i></button>
           <div id="fpanel" class="fpanel stack" hidden>
             <select id="fm" aria-label="Month reviewed"></select>
@@ -42,6 +43,11 @@
             <input id="fs" type="search" placeholder="Studio, e.g. Marvel or Sony" aria-label="Studio">
             <button id="fr" class="ghost">Reset</button>
           </div>
+        </div>
+        <div class="fwrap" id="sw">
+          <button id="sbtn" class="ghost fbtn" aria-label="Sort reviews" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><i id="sdot" hidden></i></button>
+          <div id="spanel" class="fpanel sortp" hidden></div>
+        </div>
         </div>
       </div>
             <div id="rv" class="grid films"></div>
@@ -85,7 +91,7 @@
 </dialog>
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate, slugOf, urlOf } from "./firebase.js";
-let cdata = {}, popFor = "", cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
+let sortKey = "rel-desc", cdata = {}, popFor = "", cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
 const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
 const lc = s => String(s || "").toLowerCase();
 const isUrl = s => /^https?:/.test(s || "");
@@ -101,6 +107,9 @@ const full = (p, c) => !p.poster ? `<div class="${c}"></div>` : isUrl(p.poster) 
 const when = p => p.at?.toDate().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) || "";
 const kind = p => p.type === "news" ? "News" : "Article";
 const hashId = () => cur;
+const dcmp = (k, dir) => (a, b) => { const x = a[k] || "", y = b[k] || ""; if (!x && !y) return 0; if (!x) return 1; if (!y) return -1; return dir * x.localeCompare(y); };
+const ncmp = dir => (a, b) => dir * a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
+const SORTS = [["rel-desc", "Release date · Newest first", dcmp("release", -1)], ["rel-asc", "Release date · Oldest first", dcmp("release", 1)], ["rev-desc", "Review date · Newest first", dcmp("reviewed", -1)], ["rev-asc", "Review date · Oldest first", dcmp("reviewed", 1)], ["name-asc", "Name · A to Z", ncmp(1)], ["name-desc", "Name · Z to A", ncmp(-1)]];
 const EMO = { like: "👍", happy: "😄", angry: "😡", sad: "😢", wow: "😮" };
 const HEART = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 000-7.8z"/></svg>`, SMILE = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="12" r="8"/><path d="M7 14s1 2 3 2 3-2 3-2M8 9.5h.01M12 9.5h.01M19 2v4M17 4h4"/></svg>`;
 function askLogin() {
@@ -141,10 +150,10 @@ const tier = (p, w) => lc(p.title).includes(w) ? 0 : lc(p.keywords).includes(w) 
 function list() {
   const raw = $("#search").value.trim(), words = lc(raw).split(/\s+/).filter(Boolean);
   const rank = ps => ps.map(p => ({ p, t: Math.max(...words.map(w => tier(p, w))) })).filter(x => x.t < 9).sort((a, b) => a.t - b.t).map(x => x.p);
-  let rv = posts.filter(p => p.type === "review").sort((a, b) => (b.release || "").localeCompare(a.release || ""));
+  let rv = posts.filter(p => p.type === "review").sort(SORTS.find(s => s[0] === sortKey)[2]);
   let nw = posts.filter(p => p.type !== "review");
   const [fm, fy, ff, fs] = [$("#fm").value, $("#fy").value, $("#ff").value, lc($("#fs").value.trim())];
-  $("#fdot").hidden = !(fm || fy || ff || fs);
+  $("#fdot").hidden = !(fm || fy || ff || fs); $("#sdot").hidden = sortKey === "rel-desc";
   rv = rv.filter(p => (!fm || (p.reviewed || "").slice(5, 7) === fm) && (!fy || (p.reviewed || "").slice(0, 4) === fy) && (!ff || p.format === ff) && (!fs || lc(p.studio).includes(fs)));
   if (raw) { rv = rank(rv); nw = rank(nw); }
   $("#rv").innerHTML = rv.map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
@@ -191,8 +200,13 @@ $("#search").oninput = list;
 ["#fm", "#fy", "#ff"].forEach(s => $(s).onchange = list);
 $("#fs").oninput = list;
 $("#fbtn").onclick = () => { const o = $("#fpanel").hidden; $("#fpanel").hidden = !o; $("#fbtn").setAttribute("aria-expanded", String(o)); };
-document.addEventListener("click", e => { if (!e.target.closest(".fwrap")) $("#fpanel").hidden = true; });
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("#fpanel").hidden = true; });
+const drawSort = () => { $("#spanel").innerHTML = SORTS.map(s => `<button type="button" data-s="${s[0]}" class="${s[0] === sortKey ? "on" : ""}">${s[1]}</button>`).join(""); };
+drawSort();
+$("#sbtn").onclick = () => { const o = $("#spanel").hidden; $("#spanel").hidden = !o; $("#fpanel").hidden = true; $("#sbtn").setAttribute("aria-expanded", String(o)); };
+$("#fbtn").addEventListener("click", () => { $("#spanel").hidden = true; });
+$("#spanel").onclick = e => { const k = e.target.closest("[data-s]")?.dataset.s; if (!k) return; sortKey = k; drawSort(); $("#spanel").hidden = true; list(); };
+document.addEventListener("click", e => { if (!e.target.closest("#fw")) $("#fpanel").hidden = true; if (!e.target.closest("#sw")) $("#spanel").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#fpanel").hidden = true; $("#spanel").hidden = true; } });
 $("#fr").onclick = () => { ["#fm", "#fy", "#ff", "#fs"].forEach(s => $(s).value = ""); list(); };
 onhashchange = route; addEventListener("popstate", route);
 document.addEventListener("click", e => {
