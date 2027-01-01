@@ -241,7 +241,10 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("#rpop").h
 $("#comments").onclick = e => {
   const t = e.target.closest("button"); if (!t) return;
   const d = t.dataset;
-  if (d.del) return F.deleteDoc(F.doc(db, "posts", hashId(), "comments", d.del));
+  if (d.del) {
+    if (t.textContent === "Delete") { t.textContent = "Click again to delete"; setTimeout(() => { if (t.isConnected) t.textContent = "Delete"; }, 4000); return; }
+    return F.deleteDoc(F.doc(db, "posts", hashId(), "comments", d.del));
+  }
   if (d.heart) return F.updateDoc(F.doc(db, "posts", hashId(), "comments", d.heart), { hearted: d.on !== "1" }).catch(x => alert(msg(x.code)));
   if (d.r) return react(d.c, d.r);
   if (d.add) {
