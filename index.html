@@ -52,10 +52,10 @@
         </div>
       </div>
             <div id="rv" class="grid films"></div>
-      <p class="more"><button id="rvMore" class="ghost" hidden>Load more</button></p>
+      <nav id="rvPg" class="pager" aria-label="Review pages"></nav>
       <h2 class="sec" id="news">News &amp; articles</h2>
-      <div id="nw" class="grid"></div>
-      <p class="more"><button id="nwMore" class="ghost" hidden>Load more</button></p>
+      <div id="nw" class="grid news"></div>
+      <nav id="nwPg" class="pager" aria-label="News and article pages"></nav>
       </div>
     </div>
   </div>
@@ -94,7 +94,7 @@
 </dialog>
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate, slugOf, urlOf } from "./firebase.js";
-let rvN = 12, nwN = 6, lastKey = "", sortKey = "rel-desc", cdata = {}, popFor = "", cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
+let rvPage = 1, nwPage = 1, lastKey = "", sortKey = "rel-desc", cdata = {}, popFor = "", cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
 const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
 const lc = s => String(s || "").toLowerCase();
 const isUrl = s => /^https?:/.test(s || "");
@@ -150,6 +150,14 @@ const card = p => p.type === "review"
 // 0 = title, 1 = keywords, 2 = text; 9 = no match
 const tier = (p, w) => lc(p.title).includes(w) ? 0 : lc(p.keywords).includes(w) ? 1 : (lc(p._t).includes(w) || lc(p.director).includes(w) || lc(p.studio).includes(w)) ? 2 : 9;
 
+const PR = 12, PN = 4;
+const pgHTML = (cur, n) => {
+  if (n <= 1) return "";
+  const nums = []; for (let i = 1; i <= n; i++) if (n <= 7 || i === 1 || i === n || Math.abs(i - cur) <= 1) nums.push(i);
+  let out = `<button data-p="prev" aria-label="Previous page"${cur === 1 ? " disabled" : ""}>‹</button>`, last = 0;
+  nums.forEach(i => { if (i - last > 1) out += `<span>…</span>`; out += `<button data-p="${i}" class="${i === cur ? "on" : ""}"${i === cur ? ' aria-current="page"' : ""}>${i}</button>`; last = i; });
+  return out + `<button data-p="next" aria-label="Next page"${cur === n ? " disabled" : ""}>›</button><button data-p="start"${cur === 1 ? " disabled" : ""}>Back to start</button>`;
+};
 function list() {
   const raw = $("#search").value.trim(), words = lc(raw).split(/\s+/).filter(Boolean);
   const rank = ps => ps.map(p => ({ p, t: Math.max(...words.map(w => tier(p, w))) })).filter(x => x.t < 9).sort((a, b) => a.t - b.t).map(x => x.p);
@@ -159,10 +167,12 @@ function list() {
   $("#fdot").hidden = !(fm || fy || ff || fs); $("#sdot").hidden = sortKey === "rel-desc";
   rv = rv.filter(p => (!fm || (p.reviewed || "").slice(5, 7) === fm) && (!fy || (p.reviewed || "").slice(0, 4) === fy) && (!ff || p.format === ff) && (!fs || lc(p.studio).includes(fs)));
   if (raw) { rv = rank(rv); nw = rank(nw); }
-  const key = [raw, fm, fy, ff, fs, sortKey].join("|"); if (key !== lastKey) { rvN = 12; nwN = 6; lastKey = key; }
-  $("#rvMore").hidden = rv.length <= rvN; $("#nwMore").hidden = nw.length <= nwN;
-  $("#rv").innerHTML = rv.slice(0, rvN).map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
-  $("#nw").innerHTML = nw.slice(0, nwN).map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
+  const key = [raw, fm, fy, ff, fs, sortKey].join("|"); if (key !== lastKey) { rvPage = 1; nwPage = 1; lastKey = key; }
+  const rvT = Math.max(1, Math.ceil(rv.length / PR)), nwT = Math.max(1, Math.ceil(nw.length / PN));
+  rvPage = Math.max(1, Math.min(rvPage, rvT)); nwPage = Math.max(1, Math.min(nwPage, nwT));
+  $("#rvPg").innerHTML = pgHTML(rvPage, rvT); $("#nwPg").innerHTML = pgHTML(nwPage, nwT);
+  $("#rv").innerHTML = rv.slice((rvPage - 1) * PR, rvPage * PR).map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
+  $("#nw").innerHTML = nw.slice((nwPage - 1) * PN, nwPage * PN).map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
 }
 function showProfile() {
   const lk = (v, base) => v ? (isUrl(v) ? v : base + v.replace(/^@/, "")) : "";
@@ -204,8 +214,11 @@ function route() {
 $("#search").oninput = list;
 ["#fm", "#fy", "#ff"].forEach(s => $(s).onchange = list);
 $("#fs").oninput = list;
-$("#rvMore").onclick = () => { rvN += 12; list(); };
-$("#nwMore").onclick = () => { nwN += 6; list(); };
+const pgClick = (e, cur, sec) => { const v = e.target.closest("[data-p]")?.dataset.p; if (!v) return cur; $(sec).scrollIntoView({ behavior: "smooth" }); return v === "prev" ? cur - 1 : v === "next" ? cur + 1 : v === "start" ? 1 : +v; };
+$("#rvPg").onclick = e => { rvPage = pgClick(e, rvPage, "#reviews"); list(); };
+$("#nwPg").onclick = e => { nwPage = pgClick(e, nwPage, "#news"); list(); };
+const swipe = (el, step) => { let x0 = null; el.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true }); el.addEventListener("touchend", e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 70) step(dx < 0 ? 1 : -1); }); };
+swipe($("#rv"), d => { rvPage += d; list(); }); swipe($("#nw"), d => { nwPage += d; list(); });
 $("#fbtn").onclick = () => { const o = $("#fpanel").hidden; $("#fpanel").hidden = !o; $("#fbtn").setAttribute("aria-expanded", String(o)); };
 const CHEV = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
 const SGROUPS = [["name", "Title", [["name-asc", "A to Z"], ["name-desc", "Z to A"]]], ["rel", "Release date", [["rel-desc", "Newest first"], ["rel-asc", "Oldest first"]]], ["rev", "Review date", [["rev-desc", "Newest first"], ["rev-asc", "Oldest first"]]]];
@@ -238,7 +251,7 @@ $("#spanel").onclick = e => {
   if (k) { sortKey = k; sOpen = ""; drawSort(); $("#spanel").hidden = true; list(); return; }
   const g = e.target.closest("[data-g]")?.dataset.g; if (g) { sOpen = sOpen === g ? "" : g; drawSort(); }
 };
-document.addEventListener("click", e => { if (!e.target.closest("#fw")) $("#fpanel").hidden = true; if (!e.target.closest("#sw")) $("#spanel").hidden = true; });
+document.addEventListener("click", e => { if (!e.target.isConnected) return; if (!e.target.closest("#fw")) $("#fpanel").hidden = true; if (!e.target.closest("#sw")) $("#spanel").hidden = true; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#fpanel").hidden = true; $("#spanel").hidden = true; } });
 $("#fr").onclick = () => { ["#fm", "#fy", "#ff", "#fs"].forEach(s => $(s).value = ""); fOpen = ""; drawFilter(); list(); };
 onhashchange = route; addEventListener("popstate", route);
