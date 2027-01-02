@@ -36,12 +36,13 @@
         <div class="row" style="gap:8px;flex-wrap:nowrap">
         <div class="fwrap" id="fw">
           <button id="fbtn" class="ghost fbtn" aria-label="Filter reviews" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><i id="fdot" hidden></i></button>
-          <div id="fpanel" class="fpanel stack" hidden>
-            <select id="fm" aria-label="Month reviewed"></select>
-            <select id="fy" aria-label="Year reviewed"></select>
-            <select id="ff" aria-label="Format"><option value="">Movies &amp; series</option><option value="movie">Movie</option><option value="series">Series</option></select>
+          <div id="fpanel" class="fpanel sortp stack" hidden>
+            <select id="fm" hidden></select>
+            <select id="fy" hidden></select>
+            <select id="ff" hidden><option value="">All formats</option><option value="movie">Movie</option><option value="series">Series</option></select>
+            <div id="fui"></div>
             <input id="fs" type="search" placeholder="Studio, e.g. Marvel or Sony" aria-label="Studio">
-            <button id="fr" class="ghost">Reset</button>
+            <button id="fr" type="button">Reset filters</button>
           </div>
         </div>
         <div class="fwrap" id="sw">
@@ -51,8 +52,10 @@
         </div>
       </div>
             <div id="rv" class="grid films"></div>
+      <p class="more"><button id="rvMore" class="ghost" hidden>Load more</button></p>
       <h2 class="sec" id="news">News &amp; articles</h2>
       <div id="nw" class="grid"></div>
+      <p class="more"><button id="nwMore" class="ghost" hidden>Load more</button></p>
       </div>
     </div>
   </div>
@@ -91,7 +94,7 @@
 </dialog>
 <script type="module">
 import { A, F, auth, db, ready, ADMIN_UID, $, esc, clean, mon, day, msg, hydrate, slugOf, urlOf } from "./firebase.js";
-let sortKey = "rel-desc", cdata = {}, popFor = "", cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
+let rvN = 12, nwN = 6, lastKey = "", sortKey = "rel-desc", cdata = {}, popFor = "", cur = "", page = "home", seen = "", loaded = false, posts = [], user = null, stop = null, profile = {}, last = null;
 const txt = h => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent; };
 const lc = s => String(s || "").toLowerCase();
 const isUrl = s => /^https?:/.test(s || "");
@@ -139,7 +142,7 @@ function fillFilters() {
   const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   $("#fm").innerHTML = opt("", "All months") + MONTHS.map((m, i) => opt(String(i + 1).padStart(2, "0"), m)).join("");
   $("#fy").innerHTML = opt("", "All years") + years.map(y => opt(y, y)).join("");
-  $("#fm").value = keep[0]; $("#fy").value = keep[1];
+  $("#fm").value = keep[0]; $("#fy").value = keep[1]; drawFilter();
 }
 const card = p => p.type === "review"
   ? `<a class="card" href="${urlOf(p)}">${thumb(p, "poster")}<h3>${esc(p.title)}</h3><span class="score">${esc(p.score)}/10</span> <span class="muted">${mon(p.release)}</span></a>`
@@ -156,8 +159,10 @@ function list() {
   $("#fdot").hidden = !(fm || fy || ff || fs); $("#sdot").hidden = sortKey === "rel-desc";
   rv = rv.filter(p => (!fm || (p.reviewed || "").slice(5, 7) === fm) && (!fy || (p.reviewed || "").slice(0, 4) === fy) && (!ff || p.format === ff) && (!fs || lc(p.studio).includes(fs)));
   if (raw) { rv = rank(rv); nw = rank(nw); }
-  $("#rv").innerHTML = rv.map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
-  $("#nw").innerHTML = nw.map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
+  const key = [raw, fm, fy, ff, fs, sortKey].join("|"); if (key !== lastKey) { rvN = 12; nwN = 6; lastKey = key; }
+  $("#rvMore").hidden = rv.length <= rvN; $("#nwMore").hidden = nw.length <= nwN;
+  $("#rv").innerHTML = rv.slice(0, rvN).map(card).join("") || `<p class="muted">${raw ? "No matching reviews." : "No reviews yet."}</p>`;
+  $("#nw").innerHTML = nw.slice(0, nwN).map(card).join("") || `<p class="muted">${raw ? "No matching news or articles." : "Nothing here yet."}</p>`;
 }
 function showProfile() {
   const lk = (v, base) => v ? (isUrl(v) ? v : base + v.replace(/^@/, "")) : "";
@@ -199,15 +204,43 @@ function route() {
 $("#search").oninput = list;
 ["#fm", "#fy", "#ff"].forEach(s => $(s).onchange = list);
 $("#fs").oninput = list;
+$("#rvMore").onclick = () => { rvN += 12; list(); };
+$("#nwMore").onclick = () => { nwN += 6; list(); };
 $("#fbtn").onclick = () => { const o = $("#fpanel").hidden; $("#fpanel").hidden = !o; $("#fbtn").setAttribute("aria-expanded", String(o)); };
-const drawSort = () => { $("#spanel").innerHTML = SORTS.map(s => `<button type="button" data-s="${s[0]}" class="${s[0] === sortKey ? "on" : ""}">${s[1]}</button>`).join(""); };
+const CHEV = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
+const SGROUPS = [["name", "Title", [["name-asc", "A to Z"], ["name-desc", "Z to A"]]], ["rel", "Release date", [["rel-desc", "Newest first"], ["rel-asc", "Oldest first"]]], ["rev", "Review date", [["rev-desc", "Newest first"], ["rev-asc", "Oldest first"]]]];
+let sOpen = "", fOpen = "";
+const drawSort = () => {
+  $("#spanel").innerHTML = SGROUPS.map(([g, label, opts]) => {
+    const cur = opts.find(o => o[0] === sortKey);
+    return `<button type="button" class="arow${cur ? " on" : ""}${sOpen === g ? " open" : ""}" data-g="${g}"><span>${label}</span><em>${cur ? cur[1] : ""}</em>${CHEV}</button>` +
+      (sOpen === g ? `<div class="aopts">${opts.map(o => `<button type="button" data-s="${o[0]}" class="${o[0] === sortKey ? "on" : ""}">${o[1]}</button>`).join("")}</div>` : "");
+  }).join("");
+};
 drawSort();
+const FG = [["fm", "Month reviewed"], ["fy", "Year reviewed"], ["ff", "Format"]];
+function drawFilter() {
+  $("#fui").innerHTML = FG.map(([id, label]) => {
+    const sel = $("#" + id), cur = sel.selectedOptions[0];
+    return `<button type="button" class="arow${sel.value ? " on" : ""}${fOpen === id ? " open" : ""}" data-g="${id}"><span>${label}</span><em>${esc(cur?.textContent || "")}</em>${CHEV}</button>` +
+      (fOpen === id ? `<div class="aopts">${[...sel.options].map(o => `<button type="button" data-f="${id}" data-v="${esc(o.value)}" class="${o.value === sel.value ? "on" : ""}">${esc(o.textContent)}</button>`).join("")}</div>` : "");
+  }).join("");
+}
+$("#fui").onclick = e => {
+  const v = e.target.closest("[data-f]");
+  if (v) { $("#" + v.dataset.f).value = v.dataset.v; fOpen = ""; drawFilter(); list(); return; }
+  const g = e.target.closest("[data-g]")?.dataset.g; if (g) { fOpen = fOpen === g ? "" : g; drawFilter(); }
+};
 $("#sbtn").onclick = () => { const o = $("#spanel").hidden; $("#spanel").hidden = !o; $("#fpanel").hidden = true; $("#sbtn").setAttribute("aria-expanded", String(o)); };
 $("#fbtn").addEventListener("click", () => { $("#spanel").hidden = true; });
-$("#spanel").onclick = e => { const k = e.target.closest("[data-s]")?.dataset.s; if (!k) return; sortKey = k; drawSort(); $("#spanel").hidden = true; list(); };
+$("#spanel").onclick = e => {
+  const k = e.target.closest("[data-s]")?.dataset.s;
+  if (k) { sortKey = k; sOpen = ""; drawSort(); $("#spanel").hidden = true; list(); return; }
+  const g = e.target.closest("[data-g]")?.dataset.g; if (g) { sOpen = sOpen === g ? "" : g; drawSort(); }
+};
 document.addEventListener("click", e => { if (!e.target.closest("#fw")) $("#fpanel").hidden = true; if (!e.target.closest("#sw")) $("#spanel").hidden = true; });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { $("#fpanel").hidden = true; $("#spanel").hidden = true; } });
-$("#fr").onclick = () => { ["#fm", "#fy", "#ff", "#fs"].forEach(s => $(s).value = ""); list(); };
+$("#fr").onclick = () => { ["#fm", "#fy", "#ff", "#fs"].forEach(s => $(s).value = ""); fOpen = ""; drawFilter(); list(); };
 onhashchange = route; addEventListener("popstate", route);
 document.addEventListener("click", e => {
   const a = e.target.closest("a[href]");
