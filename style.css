@@ -131,3 +131,12 @@ select:hover{border-color:var(--lite)}select:focus{border-color:var(--red);box-s
 .sortp button:hover{background:var(--soft)}.sortp button.on{background:#ff4b0114;color:var(--red);font-weight:700}
 #saveBtn{background:#fff;color:var(--red);border:1.5px solid var(--red)}
 #saveBtn:disabled{background:var(--soft);color:var(--lite);border:1.5px dashed var(--line);cursor:not-allowed}
+.sortp{width:min(300px,calc(100vw - 44px))}
+.arow{display:flex;align-items:center;gap:8px;width:100%}.arow span{flex:1}
+.arow em{font-style:normal;color:var(--lite);font-size:.85rem;font-weight:400}
+.arow svg{flex:none;width:16px;height:16px;color:var(--lite);transition:transform .15s}.arow.open svg{transform:rotate(180deg)}
+.arow.on,.arow.on em,.arow.on svg{color:var(--red)}.arow.on{background:#ff4b0114;font-weight:700}
+.aopts{display:grid;gap:2px;padding:2px 0 6px 14px;max-height:220px;overflow:auto}.aopts button{font-size:.9rem;padding:8px 12px}
+#fpanel input{margin:6px 0;border-radius:12px;padding:10px 14px}#fr{color:var(--lite)}
+@media(max-width:700px){.fhead{position:relative}.fwrap{position:static}}
+.more{text-align:center;margin:-44px 0 64px}
