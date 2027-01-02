@@ -140,3 +140,11 @@ select:hover{border-color:var(--lite)}select:focus{border-color:var(--red);box-s
 #fpanel input{margin:6px 0;border-radius:12px;padding:10px 14px}#fr{color:var(--lite)}
 @media(max-width:700px){.fhead{position:relative}.fwrap{position:static}}
 .more{text-align:center;margin:-44px 0 64px}
+.news{grid-template-columns:repeat(4,1fr)}
+.pager{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin:-40px 0 64px}
+.pager:empty{display:none}
+.pager button{background:#fff;color:var(--slate);border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;min-width:40px;font-weight:600}
+.pager button:hover:not(:disabled){border-color:var(--red)}
+.pager button.on{background:var(--red);color:#fff;border-color:var(--red)}
+.pager button:disabled{opacity:.4;cursor:not-allowed}.pager span{color:var(--lite)}
+@media(max-width:700px){.news{grid-template-columns:repeat(2,1fr);gap:14px}.news .card h3{font-size:1rem}.pager{margin-top:-50px}}
